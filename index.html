@@ -1646,19 +1646,26 @@
 
           <div class="card" style="display:flex;flex-direction:column;gap:14px;">
             <div class="card-head" style="margin-bottom:0;">
-              <div><h2 class="card-h">Próximos compromisos</h2><div class="card-sub">Sincronizado con tu app</div></div>
+              <div><h2 class="card-h">Próximos compromisos</h2><div class="card-sub">Contabilidad del negocio · ${fmtMonth(state.monthKey)}</div></div>
             </div>
             <div class="feed">
               <div class="feed-row">
                 <div class="feed-ava ava-ppd">17</div>
-                <div class="feed-main"><div class="feed-title">Declaración mensual SAT</div><div class="feed-meta">Vence el día 17 del siguiente mes</div></div>
-                <div class="feed-right"><div class="feed-amt num">${fmt(bs.totalTax)}</div></div>
+                <div class="feed-main"><div class="feed-title">Declaración mensual SAT</div><div class="feed-meta">${bs.isDeclared ? "Marcado como declarado" : "Vence el día 17 del siguiente mes"}</div></div>
+                <div class="feed-right"><div class="feed-amt num ${bs.monthAcuse?'c-emerald':''}">${fmt(bs.monthAcuse ? 0 : bs.totalTax)}</div></div>
               </div>
-              ${ps.debts.slice(0, 2).map(d => `
+              ${bs.pendingInc.slice(0, 3).map(i => `
                 <div class="feed-row">
-                  <div class="feed-ava ava-bad">${initials(d.label)}</div>
-                  <div class="feed-main"><div class="feed-title">${esc(d.label)}</div><div class="feed-meta">${(d.tot||1)<=1 ? "1 sola exhibición" : `Pago ${d.curr||1}/${d.tot}`} · Día ${d.dueDay||15}</div></div>
-                  <div class="feed-right"><div class="feed-amt num">${fmt(d.amount||0)}</div></div>
+                  <div class="feed-ava ava-ppd">PPD</div>
+                  <div class="feed-main"><div class="feed-title">${esc(i.concept)}</div><div class="feed-meta">Por cobrar · ${esc(i.clientName || "Cliente")}</div></div>
+                  <div class="feed-right"><div class="feed-amt num c-amber">${fmt(i.netCents || 0)}</div></div>
+                </div>
+              `).join("")}
+              ${bs.ppdPendingExpenses.slice(0, 2).map(e => `
+                <div class="feed-row">
+                  <div class="feed-ava ava-bad">REP</div>
+                  <div class="feed-main"><div class="feed-title">${esc(e.label)}</div><div class="feed-meta">Proveedor PPD pendiente de REP</div></div>
+                  <div class="feed-right"><div class="feed-amt num">${fmt(e.amount || 0)}</div></div>
                 </div>
               `).join("")}
             </div>
@@ -1746,7 +1753,7 @@
                     <td class="r num">${fmt(e.subtotalCents || 0)}</td>
                     <td class="r num">${fmt(e.ivaCents || 0)}</td>
                     <td class="r num"><strong>${fmt(e.amount || 0)}</strong></td>
-                    <td class="r" style="white-space:nowrap;"><button class="btn btn-soft btn-sm" onclick="openExpenseModal('${e.id}')">Editar</button> <button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
+                    <td class="r" style="white-space:nowrap;">${(e.paymentMethod==='PPD' && !e.isPaid) ? `<button class="btn btn-emerald btn-sm" onclick="markExpPaid('${e.id}')">Pagar</button> ` : ""}<button class="btn btn-soft btn-sm" onclick="openExpenseModal('${e.id}')">Editar</button> <button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
                   </tr>
                 `).join("")}
               </tbody>
@@ -2013,25 +2020,37 @@
       const [y, m] = state.monthKey.split("-").map(Number);
       const dim = new Date(y, m, 0).getDate();
       const off = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-      const ps = persSum();
+      const isBiz = (state.vault.workspace || "business") === "business";
+      const bs = isBiz ? bizSum() : null;
+      const ps = !isBiz ? persSum() : null;
       const cells = [];
       for (let i = 0; i < off; i++) cells.push(`<div class="cal-cell empty"></div>`);
       for (let d = 1; d <= dim; d++) {
+        const dStr = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         const evs = [];
-        if (d === 15 || d === dim) evs.push(`<div class="cal-ev t-ok">Nómina</div>`);
         if (d === 17) evs.push(`<div class="cal-ev t-warn">SAT Día 17</div>`);
-        ps.debts.forEach(db => {
-          if (db.cutDay === d) evs.push(`<div class="cal-ev t-info">Corte ${esc(db.label)}</div>`);
-          if (Math.min(dim, db.dueDay || 15) === d) evs.push(`<div class="cal-ev t-bad">${esc(db.label)}</div>`);
-        });
+        if (isBiz && bs) {
+          bs.paidInc.forEach(i => { if ((i.paidDateIso || i.issueDateIso) === dStr) evs.push(`<div class="cal-ev t-ok">+ ${esc(i.concept)}</div>`); });
+          bs.pendingInc.forEach(i => { if (i.issueDateIso === dStr) evs.push(`<div class="cal-ev t-warn">PPD ${esc(i.concept)}</div>`); });
+          bs.monthExp.forEach(e => { if (e.dateIso === dStr) evs.push(`<div class="cal-ev t-mut">− ${esc(e.label)}</div>`); });
+        } else if (ps) {
+          if (d === 15 || d === dim) evs.push(`<div class="cal-ev t-ok">Nómina</div>`);
+          ps.debts.forEach(db => {
+            if (db.cutDay === d) evs.push(`<div class="cal-ev t-info">Corte ${esc(db.label)}</div>`);
+            if (Math.min(dim, db.dueDay || 15) === d) evs.push(`<div class="cal-ev t-bad">${esc(db.label)}</div>`);
+          });
+        }
         const isToday = y === NOW.getFullYear() && (m - 1) === NOW.getMonth() && d === NOW.getDate();
-        cells.push(`<div class="cal-cell ${isToday?'today':''}"><div class="cal-d num">${d}</div>${evs.join("")}</div>`);
+        cells.push(`<div class="cal-cell ${isToday?'today':''}"><div class="cal-d num">${d}</div>${evs.slice(0, 3).join("")}${evs.length > 3 ? `<div class="cal-ev t-mut">+${evs.length - 3} más</div>` : ""}</div>`);
       }
+      const legend = isBiz
+        ? `<span class="tag t-ok">Ingreso</span><span class="tag t-warn">PPD / SAT 17</span><span class="tag t-mut">Gasto</span>`
+        : `<span class="tag t-ok">Nómina</span><span class="tag t-warn">SAT 17</span><span class="tag t-info">Corte TDC</span><span class="tag t-bad">Pago</span>`;
       return `
         <div class="card">
           <div class="card-head">
-            <h2 class="card-h">${MONTHS_ES[m - 1]} ${y}</h2>
-            <div class="chips"><span class="tag t-ok">Nómina</span><span class="tag t-warn">SAT 17</span><span class="tag t-info">Corte TDC</span><span class="tag t-bad">Pago</span></div>
+            <h2 class="card-h">${MONTHS_ES[m - 1]} ${y} · ${isBiz ? "Negocio" : "Personal"}</h2>
+            <div class="chips">${legend}</div>
           </div>
           <div class="cal-grid">
             ${["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(w => `<div class="cal-dow">${w}</div>`).join("")}
@@ -2042,17 +2061,81 @@
     }
 
     function viewReports() {
+      const isBiz = (state.vault.workspace || "business") === "business";
+      const yr = state.monthKey.slice(0, 4);
+      if (!isBiz) {
+        return `
+          <div class="grid-2">
+            <div class="card"><h3 class="card-h">Personal y Deudas (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Gastos recurrentes y deudas en 1 sola exhibición o a pagos.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPers()">↓ Descargar</button></div>
+            <div class="card acct-card">
+              <div><h3 class="card-h">Próximamente</h3><p class="card-sub" style="margin-top:4px;">En el siguiente paso añadiremos el reporte anual personal (prestaciones, deducciones D01–D10 e ISR anual).</p></div>
+            </div>
+          </div>
+        `;
+      }
       return `
-        <div class="grid-3">
-          <div class="card"><h3 class="card-h">Ingresos (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">PUE, PPD, retenciones ISR/IVA y neto listo para Excel.</p><button class="btn btn-dark" style="width:100%;" onclick="exportInc()">↓ Descargar</button></div>
-          <div class="card"><h3 class="card-h">Gastos (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Clasificados por grupo y estatus de deducibilidad SAT.</p><button class="btn btn-dark" style="width:100%;" onclick="exportExp()">↓ Descargar</button></div>
-          <div class="card"><h3 class="card-h">Personal y Deudas (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Gastos recurrentes y deudas en 1 sola exhibición o a pagos.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPers()">↓ Descargar</button></div>
+        <div class="grid-2">
+          <div class="card"><h3 class="card-h">Reporte Mensual Contable (.XLSX)</h3><p class="card-sub" style="margin:6px 0 16px;">Libro real de Excel con 4 pestañas: Resumen Fiscal, Ingresos Cobrados, Gastos Deducibles y No Deducibles (${fmtMonth(state.monthKey)}).</p><button class="btn btn-dark" style="width:100%;" onclick="exportBizXlsx()">↓ Descargar Excel .xlsx</button></div>
+          <div class="card"><h3 class="card-h">Reporte Anual Negocio (.XLSX)</h3><p class="card-sub" style="margin:6px 0 16px;">Concentrado de los 12 meses de ${yr}: ingresos, gastos deducibles, ISR, IVA e historial de acuses SAT.</p><button class="btn btn-dark" style="width:100%;" onclick="exportBizAnnualXlsx()">↓ Descargar Anual ${yr}</button></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><h3 class="card-h">Ingresos (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">PUE, PPD, retenciones ISR/IVA y neto listo para importar.</p><button class="btn btn-soft" style="width:100%;" onclick="exportInc()">↓ Descargar CSV</button></div>
+          <div class="card"><h3 class="card-h">Gastos (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Clasificados por grupo y estatus de deducibilidad SAT.</p><button class="btn btn-soft" style="width:100%;" onclick="exportExp()">↓ Descargar CSV</button></div>
         </div>
         <div class="card acct-card">
           <div><h3 class="card-h">Rol de Contador</h3><p class="card-sub" style="margin-top:4px;">Próximamente en Plan Pro: comparte acceso de solo lectura con tu contador para que descargue reportes y XML sin pedírtelos por WhatsApp.</p></div>
           <button class="btn btn-dark btn-sm" onclick="toast('Próximamente en FlujoMX Pro')">Próximamente</button>
         </div>
       `;
+    }
+
+    function exportBizAnnualXlsx() {
+      const yr = state.monthKey.slice(0, 4);
+      const b = state.vault.business;
+      const mxn = (c, bold=false) => ({ v: Number(((Number(c)||0)/100).toFixed(2)), s: bold ? 4 : 3, num: true });
+      const hdr = (cols) => cols.map(c => ({ v: c, s: 2 }));
+      let sumSub = 0, sumExp = 0, sumIsr = 0, sumIva = 0, sumRetIsr = 0, sumRetIva = 0, sumAcred = 0;
+      const mRows = [];
+      for (let i = 1; i <= 12; i++) {
+        const mk = `${yr}-${String(i).padStart(2, "0")}`;
+        const s = bizSum(mk);
+        sumSub += s.subRev; sumExp += s.totExp; sumIsr += s.isrPay; sumIva += s.ivaPay;
+        sumRetIsr += s.retIsr; sumRetIva += s.retIva; sumAcred += s.ivaAcred;
+        mRows.push([
+          fmtMonth(mk), mxn(s.subRev), mxn(s.totExp), mxn(s.retIsr), mxn(s.isrPay),
+          mxn(s.ivaTras), mxn(s.retIva), mxn(s.ivaAcred), mxn(s.ivaPay),
+          s.monthAcuse ? `Cerrado (${s.monthAcuse.type})` : (s.isDeclared ? "Declarado" : "Pendiente")
+        ]);
+      }
+      const sheets = [
+        {
+          name: `Anual ${yr}`,
+          rows: [
+            [{ v: `FlujoMX — Reporte Anual Negocio ${yr}`, s: 1 }],
+            ["Negocio", b.name || "Mi Negocio", "RFC", b.rfc || "", "Régimen", b.regime || "resico_pf"],
+            [],
+            hdr(["Mes", "Ingresos s/IVA", "Gastos", "Ret. ISR", "ISR a pagar", "IVA trasladado", "Ret. IVA", "IVA acreditable", "IVA a pagar", "Estatus SAT"]),
+            ...mRows,
+            [
+              { v: "TOTAL ANUAL", s: 5 }, mxn(sumSub, true), mxn(sumExp, true), mxn(sumRetIsr, true), mxn(sumIsr, true),
+              "", mxn(sumRetIva, true), mxn(sumAcred, true), mxn(sumIva, true), ""
+            ]
+          ]
+        },
+        {
+          name: "Acuses SAT",
+          rows: [
+            hdr(["Mes declarado", "Resultado", "Monto", "Nota"]),
+            ...(b.acuseHistory || []).filter(a => _acuseMk(a).startsWith(yr)).map(a => [_acuseMk(a), a.type === "favor" ? "IVA a favor" : "Pagado / $0", mxn(a.amountCents), a.note || ""])
+          ]
+        }
+      ];
+      const bytes = buildXlsxBytes(sheets);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `FlujoMX_Negocio_Anual_${yr}.xlsx`;
+      a.click();
+      toast(`✓ Descargado FlujoMX_Negocio_Anual_${yr}.xlsx`);
     }
 
     // ======= MODALES =======
@@ -2129,8 +2212,9 @@
         </div>
         <div class="row2">
           <div class="field"><label>Forma de pago</label><select id="me_fp" class="inp"><option value="03" ${(!ex||ex.formaPago==='03')?'selected':''}>Transferencia (03)</option><option value="04" ${ex?.formaPago==='04'?'selected':''}>Tarjeta (04)</option><option value="01" ${ex?.formaPago==='01'?'selected':''}>Efectivo (01)</option></select></div>
-          <div class="field"><label>Fecha</label><input id="me_d" type="date" class="inp num" value="${esc(ex?.dateIso || TODAY_ISO)}" /></div>
+          <div class="field"><label>Método (PUE/PPD)</label><select id="me_pm" class="inp"><option value="PUE" ${(!ex||ex.paymentMethod!=='PPD')?'selected':''}>PUE · Pagado</option><option value="PPD" ${ex?.paymentMethod==='PPD'?'selected':''}>PPD · Por pagar (REP)</option></select></div>
         </div>
+        <div class="field"><label>Fecha</label><input id="me_d" type="date" class="inp num" value="${esc(ex?.dateIso || TODAY_ISO)}" /></div>
         <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveExp('${esc(editId)}')">Guardar</button></div>
       `);
     }
@@ -2138,15 +2222,17 @@
       const amt = toCents(document.getElementById("me_a").value);
       if (amt <= 0) return toast("Escribe un monto mayor a $0");
       const fp = document.getElementById("me_fp").value;
+      const pm = document.getElementById("me_pm").value;
       const nonDed = fp === "01" && amt > 200000;
       const sub = Math.round(amt / 1.16);
       const d = document.getElementById("me_d").value.trim() || TODAY_ISO;
+      const isPaid = pm !== "PPD";
       const payload = {
         dateIso: d, dueDay: parseInt(d.slice(8,10),10) || 15,
         label: document.getElementById("me_l").value.trim() || "Gasto",
-        expenseGroup: document.getElementById("me_g").value, formaPago: fp, paymentMethod: "PUE",
+        expenseGroup: document.getElementById("me_g").value, formaPago: fp, paymentMethod: pm,
         subtotalCents: sub, ivaCents: amt - sub, amount: amt, isDeductible: !nonDed,
-        nonDedReason: nonDed ? "Efectivo > $2,000 (Art. 27-III)" : "", isPaid: true, paidDateIso: d
+        nonDedReason: nonDed ? "Efectivo > $2,000 (Art. 27-III)" : "", isPaid, paidDateIso: isPaid ? d : ""
       };
       if (editId) {
         const target = (state.vault.business.expenses || []).find(e => e.id === editId);
@@ -2155,6 +2241,10 @@
         state.vault.business.expenses.unshift({ id: "bexp_w_" + Date.now(), ...payload, source: "manual" });
       }
       closeModal(); schedulePush(); render(); toast(editId ? "✓ Gasto actualizado" : "✓ Gasto guardado");
+    }
+    function markExpPaid(id) {
+      const e = (state.vault.business.expenses || []).find(x => x.id === id);
+      if (e) { e.isPaid = true; e.paidDateIso = TODAY_ISO; schedulePush(); render(); toast("✓ Gasto marcado como pagado"); }
     }
     function delExp(id) {
       state.vault.business.expenses = (state.vault.business.expenses || []).filter(e => e.id !== id);
