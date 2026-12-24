@@ -573,12 +573,28 @@
         </button>
       </nav>
 
-      <nav class="nav-section">
-        <div class="nav-sec-lbl" id="navSec2Lbl">Tu dinero</div>
-        <button class="nav-item" id="navPersonalItem" data-view="personal" onclick="go('personal')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
-          Personal y Deudas
+      <nav class="nav-section hidden" id="navPersonalSection">
+        <div class="nav-sec-lbl">Personal · 605</div>
+        <button class="nav-item" data-view="p_incomes" onclick="go('p_incomes')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          Ingresos
         </button>
+        <button class="nav-item" data-view="p_payroll" onclick="go('p_payroll')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
+          Nómina
+        </button>
+        <button class="nav-item" data-view="p_expenses" onclick="go('p_expenses')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+          Gastos
+        </button>
+        <button class="nav-item" data-view="p_fiscal" onclick="go('p_fiscal')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M9 21V10"/><path d="M15 21V10"/><path d="M19 21V10"/><path d="M12 3 2 8h20L12 3z"/></svg>
+          Apartado SAT
+        </button>
+      </nav>
+
+      <nav class="nav-section">
+        <div class="nav-sec-lbl" id="navSec2Lbl">Más</div>
         <button class="nav-item" data-view="calendar" onclick="go('calendar')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
           Calendario
@@ -634,6 +650,7 @@
             </div>
           </div>
           <input id="xmlFileInput" type="file" accept=".xml" multiple class="hidden" onchange="handleXmlFiles(event)" />
+          <input id="pXmlFileInput" type="file" accept=".xml" multiple class="hidden" onchange="handlePersonalXmlFilesWeb(event)" />
         </div>
       </header>
       <div id="viewRoot" style="display:flex;flex-direction:column;gap:16px;"></div>
@@ -791,9 +808,9 @@
       state.vault.workspace = next;
       try { localStorage.setItem("flujomx_web_ws", next); } catch {}
       if (next === "personal") {
-        if (!["personal", "calendar", "reports"].includes(state.view)) state.view = "personal";
+        if (!["p_incomes", "p_payroll", "p_expenses", "p_fiscal", "calendar", "reports"].includes(state.view)) state.view = "p_incomes";
       } else {
-        if (state.view === "personal") state.view = "home";
+        if (["p_incomes", "p_payroll", "p_expenses", "p_fiscal", "personal"].includes(state.view)) state.view = "home";
       }
       if (state.session && state.hydratedUid) schedulePush();
       render();
@@ -805,7 +822,7 @@
       const bBiz = document.getElementById("wsBtnBusiness");
       const brandSub = document.getElementById("brandSub");
       const bizSec = document.getElementById("navBusinessSection");
-      const persItem = document.getElementById("navPersonalItem");
+      const persSec = document.getElementById("navPersonalSection");
       const sec2Lbl = document.getElementById("navSec2Lbl");
       const btnUp = document.getElementById("btnUploadXml");
       const btnNew = document.getElementById("btnNewIncome");
@@ -819,8 +836,8 @@
       if (bBiz) bBiz.classList.toggle("active", !isPers);
       if (brandSub) brandSub.textContent = isPers ? "Personal · Web" : "Negocios · Web";
       if (bizSec) bizSec.classList.toggle("hidden", isPers);
-      if (persItem) persItem.classList.toggle("hidden", !isPers);
-      if (sec2Lbl) sec2Lbl.textContent = isPers ? "Personal" : "Más";
+      if (persSec) persSec.classList.toggle("hidden", !isPers);
+      if (sec2Lbl) sec2Lbl.textContent = "Más";
       if (btnUp) btnUp.classList.toggle("hidden", isPers);
       if (btnNew) btnNew.classList.toggle("hidden", isPers);
     }
@@ -1436,7 +1453,11 @@
     // ======= VISTAS =======
     function render() {
       applyWorkspaceUi();
-      const titles = { home: "Inicio", incomes: "Facturas e Ingresos", expenses: "Gastos y Proveedores", fiscal: "Apartado SAT", personal: "Personal y Deudas", calendar: "Calendario", reports: "Reportes y Contador" };
+      const titles = {
+        home: "Inicio", incomes: "Facturas e Ingresos", expenses: "Gastos y Proveedores", fiscal: "Apartado SAT",
+        p_incomes: "Ingresos", p_payroll: "Nómina y Prestaciones", p_expenses: "Gastos y Deducciones", p_fiscal: "Apartado SAT · Declaración Anual",
+        personal: "Ingresos", calendar: "Calendario", reports: "Reportes y Contador"
+      };
       document.getElementById("pageTitle").textContent = titles[state.view] || "FlujoMX";
       document.getElementById("monthLabel").textContent = fmtMonth(state.monthKey);
       document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
@@ -1450,7 +1471,10 @@
       else if (state.view === "incomes") root.innerHTML = viewIncomes(bs);
       else if (state.view === "expenses") root.innerHTML = viewExpenses(bs);
       else if (state.view === "fiscal") root.innerHTML = viewFiscal(bs);
-      else if (state.view === "personal") root.innerHTML = viewPersonal();
+      else if (state.view === "p_incomes" || state.view === "personal") root.innerHTML = viewPersonalIncomes();
+      else if (state.view === "p_payroll") root.innerHTML = viewPersonalPayroll();
+      else if (state.view === "p_expenses") root.innerHTML = viewPersonalExpenses();
+      else if (state.view === "p_fiscal") root.innerHTML = viewPersonalFiscal();
       else if (state.view === "calendar") root.innerHTML = viewCalendar();
       else if (state.view === "reports") root.innerHTML = viewReports();
     }
@@ -2061,10 +2085,8 @@
       if (!isBiz) {
         return `
           <div class="grid-2">
-            <div class="card"><h3 class="card-h">Personal y Deudas (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Gastos recurrentes y deudas en 1 sola exhibición o a pagos.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPers()">↓ Descargar</button></div>
-            <div class="card acct-card">
-              <div><h3 class="card-h">Próximamente</h3><p class="card-sub" style="margin-top:4px;">En el siguiente paso añadiremos el reporte anual personal (prestaciones, deducciones D01–D10 e ISR anual).</p></div>
-            </div>
+            <div class="card"><h3 class="card-h">Declaración Anual Personal (.XLSX)</h3><p class="card-sub" style="margin:6px 0 16px;">Libro real de Excel con 3 pestañas: Resumen Declaración Anual ${yr}, Recibos de Nómina y Deducciones D01–D10.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPersonalAnnualXlsx()">↓ Descargar Excel .xlsx</button></div>
+            <div class="card"><h3 class="card-h">Personal y Deudas (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Resumen rápido de gastos recurrentes y deudas configuradas en tu app.</p><button class="btn btn-soft" style="width:100%;" onclick="exportPers()">↓ Descargar CSV</button></div>
           </div>
         `;
       }
@@ -3243,6 +3265,519 @@
       toast(`✓ Descargado FlujoMX_Contabilidad_${state.monthKey}.xlsx`);
     }
 
+
+    // ======= MODO PERSONAL · CONTABILIDAD ASALARIADO (605) =======
+    const UMA_2026_CENTS = 11731;
+    const UMA_DAILY_BY_YEAR = { 2023: 10374, 2024: 10857, 2025: 11314, 2026: 11731 };
+    const D01_LENTES_CAP_CENTS = 250000;
+    const D10_EDU_CAPS_CENTS = { Preescolar: 1420000, Primaria: 1290000, Secundaria: 1990000, Profesional: 1710000, Bachillerato: 2450000 };
+    const D_USE_LABELS = {
+      D01: "D01 · Honorarios médicos / dentales",
+      D02: "D02 · Gastos médicos por incapacidad",
+      D03: "D03 · Gastos funerarios",
+      D04: "D04 · Donativos",
+      D05: "D05 · Intereses reales crédito hipotecario",
+      D06: "D06 · Aportaciones voluntarias AFORE / PPR",
+      D07: "D07 · Primas por seguros de gastos médicos",
+      D08: "D08 · Transportación escolar obligatoria",
+      D09: "D09 · Depósitos cuentas ahorro / pensiones",
+      D10: "D10 · Colegiaturas (IEDU)"
+    };
+    function getPersonalTaxYear() {
+      if (!state.personalTaxYear) state.personalTaxYear = Number(state.monthKey.slice(0, 4)) || NOW.getFullYear();
+      return state.personalTaxYear;
+    }
+    function shiftPersonalTaxYearWeb(delta) {
+      state.personalTaxYear = Math.max(2023, Math.min(2030, getPersonalTaxYear() + delta));
+      render();
+    }
+    function triggerPersonalXmlUpload() { document.getElementById("pXmlFileInput")?.click(); }
+    function getLftVacDays(years) {
+      const y = Math.floor(years);
+      if (y < 1) return 12;
+      if (y === 1) return 12;
+      if (y === 2) return 14;
+      if (y === 3) return 16;
+      if (y === 4) return 18;
+      if (y === 5) return 20;
+      return 22 + Math.floor((y - 6) / 5) * 2;
+    }
+    function computeLaborBenefitsWeb() {
+      const v = state.vault;
+      if (!v.laborBenefits || typeof v.laborBenefits !== "object") {
+        v.laborBenefits = { hireDateIso: "", dailyGrossOverrideCents: 0, aguinaldoDays: 15, primaPct: 25 };
+      }
+      const lb = v.laborBenefits;
+      const xmlWithDaily = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : []).find(p => (p.dailyWageCents || 0) > 0);
+      const dailyGross = (Number(lb.dailyGrossOverrideCents) || 0)
+        || (xmlWithDaily ? Number(xmlWithDaily.dailyWageCents) : 0)
+        || (Number(v.dailyWageConfig?.dailyCents) || 0)
+        || Math.round(((Number(v.period?.incomes?.[0]?.amount) || 0) / 15));
+      let yearsWorked = 0, daysThisYear = 365;
+      if (lb.hireDateIso && /^\d{4}-\d{2}-\d{2}$/.test(lb.hireDateIso)) {
+        const hd = new Date(lb.hireDateIso + "T12:00:00");
+        const diffDays = Math.max(0, (NOW - hd) / 86400000);
+        yearsWorked = diffDays / 365.25;
+        if (hd.getFullYear() === NOW.getFullYear()) {
+          const endY = new Date(NOW.getFullYear(), 11, 31, 12, 0, 0);
+          daysThisYear = Math.max(1, Math.min(365, Math.round((endY - hd) / 86400000) + 1));
+        }
+      }
+      const agDays = Math.max(15, Number(lb.aguinaldoDays) || 15);
+      const primaPct = Math.max(25, Number(lb.primaPct) || 25);
+      const vacDays = getLftVacDays(yearsWorked);
+      const aguinaldoBruto = Math.round(dailyGross * agDays * (daysThisYear / 365));
+      const agExento = Math.min(aguinaldoBruto, 30 * UMA_2026_CENTS);
+      const agGravado = Math.max(0, aguinaldoBruto - agExento);
+      const primaBruta = Math.round(dailyGross * vacDays * (primaPct / 100));
+      const primaExenta = Math.min(primaBruta, 15 * UMA_2026_CENTS);
+      const primaGravada = Math.max(0, primaBruta - primaExenta);
+      return { lb, dailyGross, yearsWorked, daysThisYear, agDays, primaPct, vacDays, aguinaldoBruto, agExento, agGravado, primaBruta, primaExenta, primaGravada };
+    }
+    function computeAnnualIsr2026(baseCents) {
+      if (baseCents <= 0) return 0;
+      const monthlyPesos = (baseCents / 12) / 100;
+      const b = ANEXO8_MONTHLY_2026.find(x => monthlyPesos >= x.low && monthlyPesos <= x.high) || ANEXO8_MONTHLY_2026[ANEXO8_MONTHLY_2026.length - 1];
+      const monthlyIsrCents = Math.round((b.fixed + Math.max(0, monthlyPesos - b.low) * b.pct) * 100);
+      return monthlyIsrCents * 12;
+    }
+    function computePersonalAnnualWeb(yearOpt) {
+      const v = state.vault;
+      const yr = Number(yearOpt || getPersonalTaxYear());
+      const payrolls = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : []).filter(p => Number(p.year || (p.payDateIso||"").slice(0,4)) === yr);
+      const dedsAll = (Array.isArray(v.personalDedXmls) ? v.personalDedXmls : []).filter(d => Number(d.year || (d.dateIso||"").slice(0,4)) === yr);
+      const hasRealPayroll = payrolls.length > 0;
+      let annualGravadoCents = 0, annualExentoCents = 0, annualIsrRetCents = 0, annualSubsidioCents = 0;
+      if (hasRealPayroll) {
+        payrolls.forEach(p => {
+          annualGravadoCents += Math.round(Number(p.gravadoCents) || 0);
+          annualExentoCents += Math.round(Number(p.exentoCents) || 0);
+          annualIsrRetCents += Math.round(Number(p.isrRetCents) || 0);
+          annualSubsidioCents += Math.round(Number(p.subsidioCausadoCents) || 0);
+        });
+      } else {
+        const nom = Number(v.period?.incomes?.[0]?.amount) || 0;
+        const mult = v.period?.frequency === "weekly" ? 52 : (v.period?.frequency === "monthly" ? 12 : 24);
+        annualGravadoCents = nom * mult;
+      }
+
+      const validDeds = [], nonDedItems = [];
+      let generalRaw = 0, lenses = 0, d03 = 0, d04 = 0, d06 = 0;
+      const d10Map = new Map();
+      dedsAll.forEach(d => {
+        if (d.isNonDeductible) { nonDedItems.push(d); return; }
+        validDeds.push(d);
+        const amt = Number(d.amountCents) || 0;
+        if (d.cfdiUse === "D06") d06 += amt;
+        else if (d.cfdiUse === "D03") d03 += amt;
+        else if (d.cfdiUse === "D04") d04 += amt;
+        else if (d.cfdiUse === "D10") {
+          const lvl = d.eduLevel || "Bachillerato";
+          const k = `${(d.eduCurp||"").toUpperCase()}|${lvl}`;
+          const prev = d10Map.get(k) || { lvl, sum: 0 };
+          prev.sum += amt; d10Map.set(k, prev);
+        } else if (d.cfdiUse === "D01" && d.isOpticalLenses) lenses += amt;
+        else generalRaw += amt;
+      });
+      let d10Eligible = 0;
+      d10Map.forEach(({ lvl, sum }) => { d10Eligible += Math.min(sum, D10_EDU_CAPS_CENTS[lvl] || 2450000); });
+      const umaDaily = UMA_DAILY_BY_YEAR[yr] || UMA_DAILY_BY_YEAR[2026];
+      const oneUma = umaDaily * 365;
+      const fiveUmas = yr >= 2026 ? 21397320 : oneUma * 5;
+      const generalSum = generalRaw + Math.min(lenses, D01_LENTES_CAP_CENTS) + Math.min(d03, oneUma) + Math.min(d04, Math.round(annualGravadoCents * 0.07));
+      const totalGross = annualGravadoCents + annualExentoCents;
+      const generalCap = totalGross > 0 ? Math.min(Math.round(totalGross * 0.15), fiveUmas) : fiveUmas;
+      const generalEligible = Math.min(generalSum, generalCap);
+      const d06Cap = annualGravadoCents > 0 ? Math.min(Math.round(annualGravadoCents * 0.10), fiveUmas) : fiveUmas;
+      const d06Eligible = Math.min(d06, d06Cap);
+      const totalEligibleDeds = generalEligible + d06Eligible + d10Eligible;
+      const baseAnual = Math.max(0, annualGravadoCents - totalEligibleDeds);
+      const oneSmgAnnual = 31504 * 365;
+      const isOneSmgExempt = annualGravadoCents > 0 && annualGravadoCents <= oneSmgAnnual && annualIsrRetCents === 0;
+      const isrAnualBruto = isOneSmgExempt ? 0 : computeAnnualIsr2026(baseAnual);
+      const isrAnualNeto = isOneSmgExempt ? 0 : Math.max(0, isrAnualBruto - annualSubsidioCents);
+      const diff = annualIsrRetCents - isrAnualNeto;
+      return {
+        year: yr, hasRealPayroll, payrolls, validDeds, nonDedItems,
+        annualGravadoCents, annualExentoCents, annualIsrRetCents, annualSubsidioCents,
+        generalCap, generalSum, generalEligible, d06Cap, d06Eligible, d10Eligible,
+        totalEligibleDeds, capPct: generalCap > 0 ? Math.min(100, Math.round(generalSum / generalCap * 100)) : 0,
+        baseAnual, isOneSmgExempt, isrAnualBruto, isrAnualNeto,
+        saldoAFavorCents: diff > 0 ? diff : 0, isrACargoCents: diff < 0 ? Math.abs(diff) : 0
+      };
+    }
+
+    async function handlePersonalXmlFilesWeb(ev) {
+      const files = Array.from(ev.target.files || []);
+      ev.target.value = "";
+      if (!files.length) return;
+      const v = state.vault;
+      if (!Array.isArray(v.personalPayrollXmls)) v.personalPayrollXmls = [];
+      if (!Array.isArray(v.personalDedXmls)) v.personalDedXmls = [];
+      const dp = new DOMParser();
+      let payOk = 0, dedOk = 0, skip = 0;
+      for (const f of files) {
+        try {
+          const xml = dp.parseFromString(await f.text(), "text/xml");
+          const nodes = Array.from(xml.getElementsByTagName("*"));
+          const comp = nodes.find(n => n.localName === "Comprobante");
+          if (!comp) { skip++; continue; }
+          const tipo = (comp.getAttribute("TipoDeComprobante") || "").toUpperCase();
+          if (tipo === "T") { skip++; continue; } // Traslado: sin efecto fiscal
+          const tfd = nodes.find(n => n.localName === "TimbreFiscalDigital");
+          const uuid = (tfd?.getAttribute("UUID") || "").toUpperCase();
+          const fecha = (comp.getAttribute("Fecha") || TODAY_ISO).slice(0, 10);
+          const yr = parseInt(fecha.slice(0, 4), 10) || NOW.getFullYear();
+          const emisor = nodes.find(n => n.localName === "Emisor");
+          const receptor = nodes.find(n => n.localName === "Receptor");
+          if (tipo === "N") {
+            if (uuid && v.personalPayrollXmls.some(p => (p.uuid || "").toUpperCase() === uuid)) { skip++; continue; }
+            const nom = nodes.find(n => n.localName === "Nomina");
+            const percs = nodes.find(n => n.localName === "Percepciones");
+            const deds = nodes.find(n => n.localName === "Deducciones");
+            const recN = nodes.find(n => n.localName === "Receptor" && n.parentElement === nom);
+            const grav = Math.round((parseFloat(percs?.getAttribute("TotalGravado")) || 0) * 100);
+            const exen = Math.round((parseFloat(percs?.getAttribute("TotalExento")) || 0) * 100);
+            let isrRet = 0, imss = 0, subC = 0;
+            nodes.filter(n => n.localName === "Deduccion").forEach(d => {
+              const td = d.getAttribute("TipoDeduccion");
+              const imp = Math.round((parseFloat(d.getAttribute("Importe")) || 0) * 100);
+              if (td === "002") isrRet += imp; else if (td === "001") imss += imp;
+            });
+            nodes.filter(n => n.localName === "SubsidioAlEmpleo").forEach(s => {
+              subC += Math.round((parseFloat(s.getAttribute("SubsidioCausado")) || 0) * 100);
+            });
+            const totNet = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
+            const dailyW = Math.round((parseFloat(recN?.getAttribute("SalarioDiarioIntegrado")) || 0) * 100);
+            const payDate = (nom?.getAttribute("FechaPago") || fecha).slice(0, 10);
+            v.personalPayrollXmls.unshift({
+              id: "pxml_" + Date.now() + Math.random().toString(36).slice(2,5),
+              uuid, year: parseInt(payDate.slice(0,4),10) || yr, payDateIso: payDate,
+              periodLabel: `${nom?.getAttribute("FechaInicialPago")||""} → ${nom?.getAttribute("FechaFinalPago")||""}`.trim(),
+              employer: (emisor?.getAttribute("Nombre") || "Patrón").slice(0, 40),
+              gravadoCents: grav, exentoCents: exen, imssCents: imss, isrRetCents: isrRet,
+              subsidioCausadoCents: subC, netCents: totNet, dailyWageCents: dailyW
+            });
+            payOk++;
+          } else {
+            if (uuid && v.personalDedXmls.some(d => (d.uuid || "").toUpperCase() === uuid)) { skip++; continue; }
+            const uso = (receptor?.getAttribute("UsoCFDI") || "").toUpperCase();
+            if (!uso.startsWith("D")) { skip++; continue; }
+            const forma = comp.getAttribute("FormaPago") || "03";
+            const concepto = nodes.find(n => n.localName === "Concepto");
+            const desc = (concepto?.getAttribute("Descripcion") || f.name).slice(0, 60);
+            const emName = (emisor?.getAttribute("Nombre") || "").slice(0, 40);
+            const tot = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
+            const isCash = forma === "01";
+            const isPharm = uso === "D01" && /farmacia|guadalajara|benavides|ahorro|similares|san pablo/i.test(emName) && !/hospital|cl[ií]nica|m[eé]dic/i.test(emName);
+            const isLens = uso === "D01" && /lente|armaz[oó]n|[oó]ptic/i.test(`${desc} ${emName}`);
+            const nonDed = isCash || isPharm;
+            v.personalDedXmls.unshift({
+              id: "pded_" + Date.now() + Math.random().toString(36).slice(2,5),
+              uuid, year: yr, dateIso: fecha, cfdiUse: uso, formaPago: forma,
+              issuer: emName || "Proveedor", concept: desc, amountCents: tot,
+              isOpticalLenses: isLens, isNonDeductible: nonDed,
+              nonDedReason: isCash ? "Pagado en efectivo (Art. 151 LISR)" : (isPharm ? "Medicamento en farmacia no deducible (solo en hospital/clínica)" : "")
+            });
+            dedOk++;
+          }
+        } catch { skip++; }
+      }
+      schedulePush(); render();
+      toast(`✓ ${payOk} nómina(s) · ${dedOk} deducción(es)${skip ? ` · ${skip} omitidos` : ""}`);
+    }
+
+    function delPersonalPayroll(id) {
+      state.vault.personalPayrollXmls = (state.vault.personalPayrollXmls || []).filter(p => p.id !== id);
+      schedulePush(); render(); toast("Recibo eliminado");
+    }
+    function delPersonalDed(id) {
+      state.vault.personalDedXmls = (state.vault.personalDedXmls || []).filter(d => d.id !== id);
+      schedulePush(); render(); toast("Deducción eliminada");
+    }
+    function openLaborModal() {
+      const { lb } = computeLaborBenefitsWeb();
+      openModal(`
+        <h3>Configurar prestaciones LFT</h3>
+        <div class="field"><label>Fecha de ingreso laboral</label><input id="lb_h" type="date" class="inp num" value="${esc(lb.hireDateIso || "")}" /></div>
+        <div class="row2">
+          <div class="field"><label>Salario diario bruto ($)</label><input id="lb_d" class="inp num" value="${lb.dailyGrossOverrideCents ? (lb.dailyGrossOverrideCents/100).toFixed(2) : ""}" placeholder="Auto desde XML" /></div>
+          <div class="field"><label>Días de aguinaldo</label><input id="lb_a" type="number" min="15" class="inp num" value="${lb.aguinaldoDays || 15}" /></div>
+        </div>
+        <div class="field"><label>% Prima vacacional (mín. 25% LFT)</label><input id="lb_p" type="number" min="25" class="inp num" value="${lb.primaPct || 25}" /></div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveLaborModal()">Guardar</button></div>
+      `);
+    }
+    function saveLaborModal() {
+      const v = state.vault;
+      if (!v.laborBenefits) v.laborBenefits = {};
+      v.laborBenefits.hireDateIso = document.getElementById("lb_h").value || "";
+      v.laborBenefits.dailyGrossOverrideCents = toCents(document.getElementById("lb_d").value);
+      v.laborBenefits.aguinaldoDays = Math.max(15, parseInt(document.getElementById("lb_a").value, 10) || 15);
+      v.laborBenefits.primaPct = Math.max(25, parseInt(document.getElementById("lb_p").value, 10) || 25);
+      closeModal(); schedulePush(); render(); toast("✓ Prestaciones actualizadas");
+    }
+
+    function viewPersonalIncomes() {
+      const ps = persSum();
+      const pa = computePersonalAnnualWeb();
+      const monthPays = (state.vault.personalPayrollXmls || []).filter(p => getMk(p.payDateIso) === state.monthKey);
+      return `
+        <div class="grid-3">
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Ingresos del mes · ${fmtMonth(state.monthKey)}</div>
+            <div class="mini-kpi-val num c-emerald">${fmt(ps.totalInc)}</div>
+            <div class="mini-kpi-sub">Nómina base ${fmt(ps.nomina)} · Extras ${fmt(ps.otros)}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Acumulado anual ${pa.year}</div>
+            <div class="mini-kpi-val num">${fmt(pa.annualGravadoCents + pa.annualExentoCents)}</div>
+            <div class="mini-kpi-sub">${pa.hasRealPayroll ? `${pa.payrolls.length} recibo(s) XML` : "Proyectado desde tu app"}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">ISR retenido (${pa.year})</div>
+            <div class="mini-kpi-val num">${fmt(pa.annualIsrRetCents)}</div>
+            <div class="mini-kpi-sub">Asalariado · Régimen 605</div>
+          </div>
+        </div>
+        <div class="dropzone" onclick="triggerPersonalXmlUpload()">
+          <div>
+            <div style="font-weight:700;font-size:13.5px;">Subir XML de Nómina o Deducciones Personales</div>
+            <div class="card-sub">Lectura 100% local · Detecta recibos Tipo N y facturas D01–D10 (omite Tipo T)</div>
+          </div>
+          <button type="button" class="btn btn-dark btn-sm" onclick="event.stopPropagation();triggerPersonalXmlUpload()">Elegir XML</button>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2 class="card-h">Recibos de nómina en ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Sincronizados con tu app móvil</div></div>
+            <button class="btn btn-soft btn-sm" onclick="go('p_payroll')">Ver nómina y prestaciones →</button>
+          </div>
+          <div class="feed">
+            ${monthPays.length === 0 ? `<div class="card-sub" style="padding:12px 0;">Sin recibos XML en ${fmtMonth(state.monthKey)}. Sube tus XMLs de nómina arriba.</div>` : monthPays.map(p => `
+              <div class="feed-row">
+                <div class="feed-ava ava-inc">N</div>
+                <div class="feed-main"><div class="feed-title">${esc(p.employer || "Nómina")}</div><div class="feed-meta">${esc(p.periodLabel || fmtDate(p.payDateIso))} · ISR ret. ${fmt(p.isrRetCents||0)}</div></div>
+                <div class="feed-right"><div class="feed-amt num c-emerald">+${fmt(p.netCents || 0)}</div></div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewPersonalPayroll() {
+      const lb = computeLaborBenefitsWeb();
+      const pa = computePersonalAnnualWeb();
+      const list = state.vault.personalPayrollXmls || [];
+      return `
+        <div class="card">
+          <div class="card-head">
+            <div><h2 class="card-h">Prestaciones de Ley (LFT)</h2><div class="card-sub">${lb.lb.hireDateIso ? `Ingreso: ${fmtDate(lb.lb.hireDateIso)} · ${lb.yearsWorked.toFixed(1)} año(s)` : "Configura tu fecha de ingreso y salario diario"}</div></div>
+            <button class="btn btn-soft btn-sm" onclick="openLaborModal()">⚙ Configurar</button>
+          </div>
+          <div class="grid-3">
+            <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
+              <div class="mini-kpi-lbl">Salario diario bruto</div>
+              <div class="mini-kpi-val num" style="font-size:20px;">${fmt(lb.dailyGross)}</div>
+              <div class="mini-kpi-sub">Vacaciones LFT: <strong>${lb.vacDays} días</strong></div>
+            </div>
+            <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
+              <div class="mini-kpi-lbl">Aguinaldo (${lb.agDays} días)</div>
+              <div class="mini-kpi-val num c-emerald" style="font-size:20px;">${fmt(lb.aguinaldoBruto)}</div>
+              <div class="mini-kpi-sub">Exento ${fmt(lb.agExento)} · Gravado ${fmt(lb.agGravado)}</div>
+            </div>
+            <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
+              <div class="mini-kpi-lbl">Prima vacacional (${lb.primaPct}%)</div>
+              <div class="mini-kpi-val num c-emerald" style="font-size:20px;">${fmt(lb.primaBruta)}</div>
+              <div class="mini-kpi-sub">Exenta ${fmt(lb.primaExenta)} · Gravada ${fmt(lb.primaGravada)}</div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2 class="card-h">Recibos de nómina XML (${list.length})</h2><div class="card-sub">Detalle de percepciones, IMSS, ISR retenido y subsidio</div></div>
+            <button class="btn btn-dark btn-sm" onclick="triggerPersonalXmlUpload()">↑ Subir XML Nómina</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Patrón / Periodo</th><th class="r">Gravado</th><th class="r">Exento</th><th class="r">IMSS</th><th class="r">ISR Ret.</th><th class="r">Neto</th><th class="r"></th></tr></thead>
+              <tbody>
+                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">Sin recibos XML cargados.</td></tr>` : list.map(p => `
+                  <tr>
+                    <td class="num">${fmtDate(p.payDateIso)}</td>
+                    <td><strong>${esc(p.employer||"Patrón")}</strong><div class="sub-line">${esc(p.periodLabel||"")}</div></td>
+                    <td class="r num">${fmt(p.gravadoCents||0)}</td>
+                    <td class="r num">${fmt(p.exentoCents||0)}</td>
+                    <td class="r num">${fmt(p.imssCents||0)}</td>
+                    <td class="r num">${fmt(p.isrRetCents||0)}</td>
+                    <td class="r num"><strong>${fmt(p.netCents||0)}</strong></td>
+                    <td class="r"><button class="btn btn-rose btn-sm" onclick="delPersonalPayroll('${p.id}')">Borrar</button></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewPersonalExpenses() {
+      const pa = computePersonalAnnualWeb();
+      const ps = persSum();
+      return `
+        <div class="grid-3">
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Deducciones válidas (${pa.year})</div>
+            <div class="mini-kpi-val num c-emerald">${fmt(pa.totalEligibleDeds)}</div>
+            <div class="mini-kpi-sub">${pa.validDeds.length} factura(s) D01–D10</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Tope general (15% / 5 UMAs)</div>
+            <div class="mini-kpi-val num">${pa.capPct}%</div>
+            <div class="mini-kpi-sub">${fmt(pa.generalSum)} de ${fmt(pa.generalCap)}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Resumen app (solo lectura)</div>
+            <div class="mini-kpi-val num">${fmt(ps.totalOut)}</div>
+            <div class="mini-kpi-sub">Gastos ${fmt(ps.expTot)} · Deudas ${fmt(ps.debtTot)}</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2 class="card-h">Deducciones personales · ${pa.year}</h2><div class="card-sub">Art. 151 LISR · Efectivo y medicamentos de farmacia se filtran automáticamente</div></div>
+            <button class="btn btn-dark btn-sm" onclick="triggerPersonalXmlUpload()">↑ Subir XML D01–D10</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Concepto / Emisor</th><th>Uso CFDI</th><th class="r">Monto</th><th class="r"></th></tr></thead>
+              <tbody>
+                ${pa.validDeds.length === 0 ? `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Sin deducciones personales en ${pa.year}.</td></tr>` : pa.validDeds.map(d => `
+                  <tr>
+                    <td class="num">${fmtDate(d.dateIso)}</td>
+                    <td><strong>${esc(d.concept)}</strong><div class="sub-line">${esc(d.issuer||"")}${d.isOpticalLenses?' · Tope lentes $2,500':''}</div></td>
+                    <td><span class="tag t-info">${esc(d.cfdiUse)}</span></td>
+                    <td class="r num"><strong>${fmt(d.amountCents||0)}</strong></td>
+                    <td class="r"><button class="btn btn-rose btn-sm" onclick="delPersonalDed('${d.id}')">Borrar</button></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+          ${pa.nonDedItems.length > 0 ? `
+            <div style="margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--rose-soft);color:var(--rose);">
+              <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">⚠ No deducibles (${pa.nonDedItems.length})</div>
+              ${pa.nonDedItems.map(d => `<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px;"><span><strong>${esc(d.concept)}</strong> — ${esc(d.nonDedReason||"No deducible")}</span><strong class="num">${fmt(d.amountCents||0)}</strong></div>`).join("")}
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    function viewPersonalFiscal() {
+      const pa = computePersonalAnnualWeb();
+      return `
+        <div class="grid-3">
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Ingresos acumulables</div>
+            <div class="mini-kpi-val num">${fmt(pa.annualGravadoCents)}</div>
+            <div class="mini-kpi-sub">Exentos: ${fmt(pa.annualExentoCents)}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">ISR retenido (Patrón)</div>
+            <div class="mini-kpi-val num">${fmt(pa.annualIsrRetCents)}</div>
+            <div class="mini-kpi-sub">Subsidio: ${fmt(pa.annualSubsidioCents)}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">${pa.saldoAFavorCents>0 ? "Saldo a favor estimado" : "ISR a cargo estimado"}</div>
+            <div class="mini-kpi-val num ${pa.saldoAFavorCents>0?'c-emerald':'c-rose'}">${fmt(pa.saldoAFavorCents>0 ? pa.saldoAFavorCents : pa.isrACargoCents)}</div>
+            <div class="mini-kpi-sub">Declaración anual · Abril</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-h">Resumen fiscal anual · Asalariado (605)</h2>
+              <div class="card-sub">${pa.isOneSmgExempt ? "Exento de ISR por percibir hasta 1 SMG (Art. 96 LISR)" : "Tarifa anual Art. 152 LISR (Anexo 8)"}</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <div class="month-switch"><button onclick="shiftPersonalTaxYearWeb(-1)">‹</button><span class="num">${pa.year}</span><button onclick="shiftPersonalTaxYearWeb(1)">›</button></div>
+              <button class="btn btn-dark btn-sm" onclick="exportPersonalAnnualXlsx()">↓ Excel Anual .xlsx</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:13.5px;max-width:680px;">
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Ingresos gravados (acumulables)</span><strong class="num">${fmt(pa.annualGravadoCents)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Deducciones generales (tope 15% / 5 UMAs)</span><strong class="num c-emerald">-${fmt(pa.generalEligible)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) AFORE / PPR (D06, tope independiente)</span><strong class="num c-emerald">-${fmt(pa.d06Eligible)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Colegiaturas (D10, decreto aparte)</span><strong class="num c-emerald">-${fmt(pa.d10Eligible)}</strong></div>
+            <div style="border-top:1px solid var(--border);padding-top:8px;display:flex;justify-content:space-between;"><strong>Base gravable anual</strong><strong class="num">${fmt(pa.baseAnual)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">ISR anual tarifa Art. 152</span><strong class="num">${fmt(pa.isrAnualBruto)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Subsidio al empleo causado</span><strong class="num c-emerald">-${fmt(pa.annualSubsidioCents)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) ISR retenido en nómina</span><strong class="num c-emerald">-${fmt(pa.annualIsrRetCents)}</strong></div>
+            <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;font-size:16px;">
+              <strong>${pa.saldoAFavorCents>0 ? "Saldo a favor estimado (Abril)" : "ISR neto a cargo"}</strong>
+              <strong class="num ${pa.saldoAFavorCents>0?'c-emerald':'c-rose'}">${fmt(pa.saldoAFavorCents>0 ? pa.saldoAFavorCents : pa.isrACargoCents)}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="disclaimer">
+          <strong>Aviso importante:</strong> FlujoMX es una herramienta independiente de finanzas personales y estimación fiscal con fines informativos. <strong>NO representa a ninguna entidad gubernamental</strong> ni sustituye asesoría contable profesional. Verifica tus cifras en fuentes oficiales:
+          <div class="disc-links">
+            <a href="https://www.sat.gob.mx/" target="_blank" rel="noopener">SAT ↗</a>
+            <a href="https://www.diputados.gob.mx/LeyesBiblio/index.htm" target="_blank" rel="noopener">Leyes Federales ↗</a>
+            <a href="https://www.inegi.org.mx/temas/uma/" target="_blank" rel="noopener">UMA INEGI ↗</a>
+            <a href="https://www.gob.mx/conasami" target="_blank" rel="noopener">CONASAMI ↗</a>
+          </div>
+        </div>
+      `;
+    }
+
+    function exportPersonalAnnualXlsx() {
+      const pa = computePersonalAnnualWeb();
+      const mxn = (c, bold=false) => ({ v: Number(((Number(c)||0)/100).toFixed(2)), s: bold ? 4 : 3, num: true });
+      const hdr = (cols) => cols.map(c => ({ v: c, s: 2 }));
+      const sheets = [
+        {
+          name: `Declaracion ${pa.year}`,
+          rows: [
+            [{ v: `FlujoMX — Declaración Anual Asalariado (605) ${pa.year}`, s: 1 }],
+            [],
+            hdr(["Concepto", "Monto (MXN)"]),
+            ["Ingresos gravados (acumulables)", mxn(pa.annualGravadoCents)],
+            ["Ingresos exentos", mxn(pa.annualExentoCents)],
+            ["(-) Deducciones generales", mxn(-pa.generalEligible)],
+            ["(-) AFORE / PPR (D06)", mxn(-pa.d06Eligible)],
+            ["(-) Colegiaturas (D10)", mxn(-pa.d10Eligible)],
+            ["Base gravable anual", mxn(pa.baseAnual, true)],
+            ["ISR anual tarifa Art. 152", mxn(pa.isrAnualBruto)],
+            ["(-) Subsidio al empleo", mxn(-pa.annualSubsidioCents)],
+            ["(-) ISR retenido en nómina", mxn(-pa.annualIsrRetCents)],
+            [{ v: pa.saldoAFavorCents>0 ? "Saldo a favor estimado" : "ISR neto a cargo", s: 5 }, mxn(pa.saldoAFavorCents>0 ? pa.saldoAFavorCents : pa.isrACargoCents, true)]
+          ]
+        },
+        {
+          name: "Recibos Nomina",
+          rows: [
+            hdr(["Fecha pago", "Patrón", "Gravado", "Exento", "IMSS", "ISR Ret.", "Neto"]),
+            ...pa.payrolls.map(p => [p.payDateIso, p.employer, mxn(p.gravadoCents), mxn(p.exentoCents), mxn(p.imssCents), mxn(p.isrRetCents), mxn(p.netCents)])
+          ]
+        },
+        {
+          name: "Deducciones D01-D10",
+          rows: [
+            hdr(["Fecha", "Uso CFDI", "Concepto", "Emisor", "Monto", "Deducible"]),
+            ...pa.validDeds.map(d => [d.dateIso, d.cfdiUse, d.concept, d.issuer, mxn(d.amountCents), "SI"]),
+            ...pa.nonDedItems.map(d => [d.dateIso, d.cfdiUse, d.concept, d.issuer, mxn(d.amountCents), `NO (${d.nonDedReason||""})`])
+          ]
+        }
+      ];
+      const bytes = buildXlsxBytes(sheets);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `FlujoMX_Personal_Anual_${pa.year}.xlsx`;
+      a.click();
+      toast(`✓ Descargado FlujoMX_Personal_Anual_${pa.year}.xlsx`);
+    }
+
     // ======= QR LOGIN COVER (2 MIN EXPIRY + POLLING) =======
     let _qrCode = "";
     let _qrPollTimer = null;
@@ -3369,7 +3904,7 @@
       const savedWs = localStorage.getItem("flujomx_web_ws");
       if (savedWs === "personal" || savedWs === "business") {
         state.vault.workspace = savedWs;
-        if (savedWs === "personal") state.view = "personal";
+        if (savedWs === "personal") state.view = "p_incomes";
       }
     } catch {}
     (async () => {
