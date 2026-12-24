@@ -1045,9 +1045,15 @@
       return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Anexo 8 (${(b.pct * 100).toFixed(2)}%)` };
     }
 
+    function shiftMonthKey(mk, delta) {
+      const [y, m] = String(mk || CURRENT_MK).split("-").map(Number);
+      const d = new Date(y, (m || 1) - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+    function _acuseMk(a) { return a ? (a.declaredMonthKey || a.monthKey || "") : ""; }
     function getMonthAcuse(mk) {
       const hist = state.vault.business?.acuseHistory || [];
-      return hist.find(a => a && a.monthKey === mk) || null;
+      return hist.find(a => _acuseMk(a) === mk) || null;
     }
 
     function computeIvaCarryBefore(targetMk) {
@@ -1081,7 +1087,8 @@
         }
       });
       (b.acuseHistory || []).forEach(a => {
-        if (a && a.monthKey && a.monthKey < targetMk) monthSet.add(a.monthKey);
+        const am = _acuseMk(a);
+        if (am && am < targetMk) monthSet.add(am);
       });
       const months = Array.from(monthSet).filter(m => !initMk || m >= initMk).sort();
       let carry = (initMk && initMk < targetMk) ? initCents : 0;
@@ -1472,7 +1479,7 @@
               <button class="q-act primary" onclick="openIncomeModal()"><span class="q-ico">+</span>Factura</button>
               <button class="q-act" onclick="triggerXmlUpload()"><span class="q-ico">↑</span>Subir XML</button>
               <button class="q-act" onclick="openExpenseModal()"><span class="q-ico">−</span>Gasto</button>
-              <button class="q-act" onclick="exportInc()"><span class="q-ico">↓</span>Excel</button>
+              <button class="q-act" onclick="exportBizXlsx()"><span class="q-ico">↓</span>Excel .xlsx</button>
             </div>
           </div>
 
@@ -1493,12 +1500,53 @@
           </div>
         </div>
 
-        <div class="grid-3">
-          <div class="card card-tight" style="cursor:pointer;" onclick="go('personal')">
-            <div class="mini-kpi-lbl">Personal (quincena)</div>
-            <div class="mini-kpi-val num ${ps.free>=0?'c-emerald':'c-rose'}">${fmt(ps.free)}</div>
-            <div class="mini-kpi-sub">Ingresos ${fmt(ps.totalInc)} · Salidas ${fmt(ps.totalOut)}</div>
+        ${(() => {
+          const prevMk = shiftMonthKey(state.monthKey, -1);
+          const prevBs = bizSum(prevMk);
+          const dRev = bs.netRev - prevBs.netRev;
+          const dExp = bs.totExp - prevBs.totExp;
+          const dFree = bs.netFree - prevBs.netFree;
+          const dTag = (v, invert=false) => {
+            if (v === 0) return `<span class="tag t-mut num">Sin cambio</span>`;
+            const good = invert ? v < 0 : v > 0;
+            return `<span class="tag ${good?'t-ok':'t-bad'} num">${v>0?'+':''}${fmt(v)}</span>`;
+          };
+          return `
+        <div class="card card-tight">
+          <div class="card-head" style="margin-bottom:10px;">
+            <div>
+              <h2 class="card-h">Comparativo vs ${fmtMonth(prevMk)}</h2>
+              <div class="card-sub">Evolución mensual de tu negocio</div>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm" onclick="openBizConfigModal()">⚙ Config. negocio</button>
           </div>
+          <div class="grid-3">
+            <div style="background:var(--sub);border-radius:14px;padding:11px 13px;">
+              <div class="mini-kpi-lbl">Cobrado neto</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;">
+                <strong class="num">${fmt(bs.netRev)}</strong>${dTag(dRev)}
+              </div>
+              <div class="mini-kpi-sub">Mes anterior: ${fmt(prevBs.netRev)}</div>
+            </div>
+            <div style="background:var(--sub);border-radius:14px;padding:11px 13px;">
+              <div class="mini-kpi-lbl">Gastos del mes</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;">
+                <strong class="num">${fmt(bs.totExp)}</strong>${dTag(dExp, true)}
+              </div>
+              <div class="mini-kpi-sub">Mes anterior: ${fmt(prevBs.totExp)}</div>
+            </div>
+            <div style="background:var(--sub);border-radius:14px;padding:11px 13px;">
+              <div class="mini-kpi-lbl">Libre real</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;">
+                <strong class="num">${fmt(bs.netFree)}</strong>${dTag(dFree)}
+              </div>
+              <div class="mini-kpi-sub">Mes anterior: ${fmt(prevBs.netFree)}</div>
+            </div>
+          </div>
+        </div>`;
+        })()}
+
+        <div class="grid-3">
           <div class="card card-tight" style="cursor:pointer;" onclick="state.filterInc='pending';go('incomes')">
             <div class="mini-kpi-lbl">Facturas PPD por cobrar</div>
             <div class="mini-kpi-val num c-amber">${fmt(bs.pendingTotal)}</div>
@@ -1508,6 +1556,11 @@
             <div class="mini-kpi-lbl">IVA acreditable del mes</div>
             <div class="mini-kpi-val num">${fmt(bs.ivaAcred)}</div>
             <div class="mini-kpi-sub">${bs.monthExp.filter(e=>e.isDeductible).length} gasto(s) deducible(s)</div>
+          </div>
+          <div class="card card-tight" style="cursor:pointer;" onclick="openAcuseModal()">
+            <div class="mini-kpi-lbl">IVA a favor acumulado</div>
+            <div class="mini-kpi-val num c-emerald">${fmt(bs.ivaAFavorPrev)}</div>
+            <div class="mini-kpi-sub">${(state.vault.business.acuseHistory||[]).length} acuse(s) SAT registrados</div>
           </div>
         </div>
 
@@ -1601,7 +1654,11 @@
                     <td class="r num">${fmt(i.subtotalCents || 0)}</td>
                     <td class="r num" style="color:var(--muted);">-${fmt((i.retIsrCents||0) + (i.retIvaCents||0))}</td>
                     <td class="r num"><strong>${fmt(i.netCents || 0)}</strong></td>
-                    <td class="r">${i.status==='pending' ? `<button class="btn btn-emerald btn-sm" onclick="markPaid('${i.id}')">Cobrar</button>` : `<button class="btn btn-rose btn-sm" onclick="delInc('${i.id}')">Borrar</button>`}</td>
+                    <td class="r" style="white-space:nowrap;">
+                      ${i.status==='pending' ? `<button class="btn btn-emerald btn-sm" onclick="markPaid('${i.id}')">Cobrar</button>` : ""}
+                      <button class="btn btn-soft btn-sm" onclick="openIncomeModal('${i.id}')">Editar</button>
+                      <button class="btn btn-rose btn-sm" onclick="delInc('${i.id}')">Borrar</button>
+                    </td>
                   </tr>
                 `).join("")}
               </tbody>
@@ -1640,7 +1697,7 @@
                     <td class="r num">${fmt(e.subtotalCents || 0)}</td>
                     <td class="r num">${fmt(e.ivaCents || 0)}</td>
                     <td class="r num"><strong>${fmt(e.amount || 0)}</strong></td>
-                    <td class="r"><button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
+                    <td class="r" style="white-space:nowrap;"><button class="btn btn-soft btn-sm" onclick="openExpenseModal('${e.id}')">Editar</button> <button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
                   </tr>
                 `).join("")}
               </tbody>
@@ -1686,8 +1743,11 @@
               <div class="card-sub">${esc(regName)} · ${esc(bs.rateLabel)} · Redondeo oficial Art. 20 CFF</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft btn-sm" onclick="openBizConfigModal()">⚙ Config. negocio</button>
+              <button type="button" class="btn btn-soft btn-sm" onclick="openAcuseModal()">📄 Acuses SAT / IVA inicial</button>
+              <button type="button" class="btn btn-soft btn-sm" onclick="openSatGuideModal()">🧭 Guía para declarar</button>
               <button type="button" class="btn btn-sm ${bs.isDeclared ? 'btn-emerald' : 'btn-soft'}" onclick="toggleBizDeclared()">${bs.isDeclared ? '✓ Declarado' : 'Marcar declarado'}</button>
-              <button type="button" class="btn btn-dark btn-sm" onclick="exportInc();exportExp()">↓ Descargar Excel / CSV</button>
+              <button type="button" class="btn btn-dark btn-sm" onclick="exportBizXlsx()">↓ Descargar Excel .xlsx</button>
             </div>
           </div>
 
@@ -1950,46 +2010,55 @@
     function openModal(html) { document.getElementById("modalBody").innerHTML = html; document.getElementById("modalBg").classList.add("open"); }
     function closeModal() { document.getElementById("modalBg").classList.remove("open"); }
 
-    function openIncomeModal() {
+    function openIncomeModal(editId = "") {
+      const ex = editId ? (state.vault.business.incomeEntries || []).find(i => i.id === editId) : null;
       openModal(`
-        <h3>Nuevo ingreso</h3>
-        <div class="field"><label>Concepto</label><input id="mi_c" class="inp" placeholder="Ej. Diseño / Honorarios / Renta" /></div>
+        <h3>${ex ? "Editar ingreso" : "Nuevo ingreso"}</h3>
+        <div class="field"><label>Concepto</label><input id="mi_c" class="inp" value="${esc(ex?.concept || "")}" placeholder="Ej. Diseño / Honorarios / Renta" /></div>
         <div class="row2">
-          <div class="field"><label>Cliente</label><input id="mi_cl" class="inp" placeholder="Público en general" /></div>
-          <div class="field"><label>Tipo</label><select id="mi_ct" class="inp"><option value="pf">Persona Física</option><option value="pm">Empresa (PM)</option></select></div>
+          <div class="field"><label>Cliente</label><input id="mi_cl" class="inp" value="${esc(ex?.clientName || "")}" placeholder="Público en general" /></div>
+          <div class="field"><label>Tipo</label><select id="mi_ct" class="inp"><option value="pf" ${ex?.clientType!=='pm'?'selected':''}>Persona Física</option><option value="pm" ${ex?.clientType==='pm'?'selected':''}>Empresa (PM)</option></select></div>
         </div>
         <div class="row2">
-          <div class="field"><label>Subtotal ($ MXN)</label><input id="mi_sub" class="inp num" placeholder="5,000.00" /></div>
-          <div class="field"><label>IVA</label><select id="mi_iva" class="inp"><option value="16">+ IVA 16%</option><option value="0">Tasa 0%</option><option value="exempt">Exento</option></select></div>
+          <div class="field"><label>Subtotal ($ MXN)</label><input id="mi_sub" class="inp num" value="${ex ? ((Math.abs(ex.subtotalCents||0))/100).toFixed(2) : ""}" placeholder="5,000.00" /></div>
+          <div class="field"><label>IVA</label><select id="mi_iva" class="inp"><option value="16" ${(!ex||ex.ivaMode==='16')?'selected':''}>+ IVA 16%</option><option value="8" ${ex?.ivaMode==='8'?'selected':''}>+ IVA 8% (Frontera)</option><option value="0" ${ex?.ivaMode==='0'?'selected':''}>Tasa 0%</option><option value="exempt" ${ex?.ivaMode==='exempt'?'selected':''}>Exento</option></select></div>
         </div>
         <div class="row2">
-          <div class="field"><label>Estatus</label><select id="mi_m" class="inp"><option value="PUE">PUE · Cobrada</option><option value="PPD">PPD · Por cobrar</option></select></div>
-          <div class="field"><label>Fecha</label><input id="mi_d" class="inp num" value="${TODAY_ISO}" /></div>
+          <div class="field"><label>Estatus</label><select id="mi_m" class="inp"><option value="PUE" ${(!ex||ex.status!=='pending')?'selected':''}>PUE · Cobrada</option><option value="PPD" ${ex?.status==='pending'?'selected':''}>PPD · Por cobrar</option></select></div>
+          <div class="field"><label>Fecha</label><input id="mi_d" type="date" class="inp num" value="${esc(ex?.issueDateIso || ex?.paidDateIso || TODAY_ISO)}" /></div>
         </div>
-        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveInc()">Guardar</button></div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveInc('${esc(editId)}')">Guardar</button></div>
       `);
     }
-    function saveInc() {
+    function saveInc(editId = "") {
       const sub = toCents(document.getElementById("mi_sub").value);
       if (sub <= 0) return toast("Escribe un monto mayor a $0");
       const ivaMode = document.getElementById("mi_iva").value;
       const ctype = document.getElementById("mi_ct").value;
       const m = document.getElementById("mi_m").value;
       const reg = state.vault.business.regime || "resico_pf";
-      const iva = ivaMode === "16" ? Math.round(sub * 0.16) : 0;
+      const rate = ivaMode === "16" ? 0.16 : (ivaMode === "8" ? 0.08 : 0);
+      const iva = Math.round(sub * rate);
       const retIsr = ctype === "pm" && reg === "resico_pf" ? Math.round(sub * 0.0125) : 0;
-      const retIva = ctype === "pm" && iva > 0 ? Math.round(sub * 0.16 * 2 / 3) : 0;
+      const retIva = ctype === "pm" && iva > 0 ? Math.round(iva * 2 / 3) : 0;
       const net = Math.max(0, sub + iva - retIsr - retIva);
       const d = document.getElementById("mi_d").value.trim() || TODAY_ISO;
-      state.vault.business.incomeEntries.unshift({
-        id: "bi_w_" + Date.now(), concept: document.getElementById("mi_c").value.trim() || "Servicio / Venta",
+      const payload = {
+        concept: document.getElementById("mi_c").value.trim() || "Servicio / Venta",
         clientName: document.getElementById("mi_cl").value.trim() || "Público general", clientType: ctype,
         paymentMethod: m, status: m === "PPD" ? "pending" : "paid", ivaMode, amountInputMode: "plus_iva",
         inputAmountCents: sub, subtotalCents: sub, ivaCents: iva, retIsrCents: retIsr, retIvaCents: retIva, netCents: net,
-        baseIva16Cents: ivaMode === "16" ? sub : 0, baseIva0Cents: ivaMode === "0" ? sub : 0, baseExentoCents: ivaMode === "exempt" ? sub : 0,
-        issueDateIso: d, paidDateIso: m === "PPD" ? "" : d, paidAmountCents: m === "PPD" ? 0 : net, source: "manual"
-      });
-      closeModal(); schedulePush(); render(); toast("✓ Ingreso guardado");
+        baseIva16Cents: ivaMode === "16" ? sub : 0, baseIva8Cents: ivaMode === "8" ? sub : 0,
+        baseIva0Cents: ivaMode === "0" ? sub : 0, baseExentoCents: ivaMode === "exempt" ? sub : 0,
+        issueDateIso: d, paidDateIso: m === "PPD" ? "" : d, paidAmountCents: m === "PPD" ? 0 : net
+      };
+      if (editId) {
+        const target = (state.vault.business.incomeEntries || []).find(i => i.id === editId);
+        if (target) Object.assign(target, payload);
+      } else {
+        state.vault.business.incomeEntries.unshift({ id: "bi_w_" + Date.now(), ...payload, source: "manual" });
+      }
+      closeModal(); schedulePush(); render(); toast(editId ? "✓ Ingreso actualizado" : "✓ Ingreso guardado");
     }
     function markPaid(id) {
       const x = (state.vault.business.incomeEntries || []).find(i => i.id === id);
@@ -2000,36 +2069,43 @@
       schedulePush(); render(); toast("Factura eliminada");
     }
 
-    function openExpenseModal() {
+    function openExpenseModal(editId = "") {
+      const ex = editId ? (state.vault.business.expenses || []).find(e => e.id === editId) : null;
       openModal(`
-        <h3>Nuevo gasto</h3>
-        <div class="field"><label>Proveedor / Concepto</label><input id="me_l" class="inp" placeholder="Ej. Internet / Papelería" /></div>
+        <h3>${ex ? "Editar gasto" : "Nuevo gasto"}</h3>
+        <div class="field"><label>Proveedor / Concepto</label><input id="me_l" class="inp" value="${esc(ex?.label || "")}" placeholder="Ej. Internet / Papelería" /></div>
         <div class="row2">
-          <div class="field"><label>Total c/IVA ($ MXN)</label><input id="me_a" class="inp num" placeholder="1,160.00" /></div>
-          <div class="field"><label>Grupo</label><select id="me_g" class="inp"><option value="operativo">Operativo</option><option value="proveedor">Proveedor</option><option value="inversion">Inversión</option></select></div>
+          <div class="field"><label>Total c/IVA ($ MXN)</label><input id="me_a" class="inp num" value="${ex ? ((ex.amount||0)/100).toFixed(2) : ""}" placeholder="1,160.00" /></div>
+          <div class="field"><label>Grupo</label><select id="me_g" class="inp"><option value="operativo" ${(!ex||ex.expenseGroup==='operativo')?'selected':''}>Operativo</option><option value="proveedor" ${ex?.expenseGroup==='proveedor'?'selected':''}>Proveedor</option><option value="inversion" ${ex?.expenseGroup==='inversion'?'selected':''}>Inversión / Equipo</option></select></div>
         </div>
         <div class="row2">
-          <div class="field"><label>Forma de pago</label><select id="me_fp" class="inp"><option value="03">Transferencia (03)</option><option value="04">Tarjeta (04)</option><option value="01">Efectivo (01)</option></select></div>
-          <div class="field"><label>Fecha</label><input id="me_d" class="inp num" value="${TODAY_ISO}" /></div>
+          <div class="field"><label>Forma de pago</label><select id="me_fp" class="inp"><option value="03" ${(!ex||ex.formaPago==='03')?'selected':''}>Transferencia (03)</option><option value="04" ${ex?.formaPago==='04'?'selected':''}>Tarjeta (04)</option><option value="01" ${ex?.formaPago==='01'?'selected':''}>Efectivo (01)</option></select></div>
+          <div class="field"><label>Fecha</label><input id="me_d" type="date" class="inp num" value="${esc(ex?.dateIso || TODAY_ISO)}" /></div>
         </div>
-        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveExp()">Guardar</button></div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveExp('${esc(editId)}')">Guardar</button></div>
       `);
     }
-    function saveExp() {
+    function saveExp(editId = "") {
       const amt = toCents(document.getElementById("me_a").value);
       if (amt <= 0) return toast("Escribe un monto mayor a $0");
       const fp = document.getElementById("me_fp").value;
       const nonDed = fp === "01" && amt > 200000;
       const sub = Math.round(amt / 1.16);
       const d = document.getElementById("me_d").value.trim() || TODAY_ISO;
-      state.vault.business.expenses.unshift({
-        id: "bexp_w_" + Date.now(), dateIso: d, dueDay: parseInt(d.slice(8,10),10) || 15,
+      const payload = {
+        dateIso: d, dueDay: parseInt(d.slice(8,10),10) || 15,
         label: document.getElementById("me_l").value.trim() || "Gasto",
         expenseGroup: document.getElementById("me_g").value, formaPago: fp, paymentMethod: "PUE",
         subtotalCents: sub, ivaCents: amt - sub, amount: amt, isDeductible: !nonDed,
-        nonDedReason: nonDed ? "Efectivo > $2,000 (Art. 27-III)" : "", isPaid: true, paidDateIso: d, source: "manual"
-      });
-      closeModal(); schedulePush(); render(); toast("✓ Gasto guardado");
+        nonDedReason: nonDed ? "Efectivo > $2,000 (Art. 27-III)" : "", isPaid: true, paidDateIso: d
+      };
+      if (editId) {
+        const target = (state.vault.business.expenses || []).find(e => e.id === editId);
+        if (target) Object.assign(target, payload);
+      } else {
+        state.vault.business.expenses.unshift({ id: "bexp_w_" + Date.now(), ...payload, source: "manual" });
+      }
+      closeModal(); schedulePush(); render(); toast(editId ? "✓ Gasto actualizado" : "✓ Gasto guardado");
     }
     function delExp(id) {
       state.vault.business.expenses = (state.vault.business.expenses || []).filter(e => e.id !== id);
@@ -2174,6 +2250,863 @@
       } catch {
         toast("No se pudo conectar con tu cuenta de la app");
       }
+    }
+
+
+    // ======= LECTOR OFFLINE DE ACUSES SAT (PDF) =======
+    async function extractPdfTextOffline(arrayBuffer) {
+      const rawBytes = new Uint8Array(arrayBuffer);
+      const latin1 = new TextDecoder("latin1").decode(rawBytes);
+
+      // 1) Parsear objetos indirectos (N 0 obj ... endobj) para vincular cada fuente (/F1, /F2...) a su propia tabla ToUnicode CMap
+      const objs = new Map();
+      const objRe = /(\d+)\s+\d+\s+obj\b/g;
+      let om;
+      while ((om = objRe.exec(latin1)) !== null) {
+        const num = parseInt(om[1], 10);
+        const start = om.index + om[0].length;
+        const end = latin1.indexOf("endobj", start);
+        if (end > start) {
+          objs.set(num, { start, end, body: latin1.slice(start, end) });
+          objRe.lastIndex = end + 6;
+        }
+      }
+
+      const streamCache = new Map();
+      const getObjStreamText = async (num) => {
+        if (streamCache.has(num)) return streamCache.get(num);
+        const rec = objs.get(num);
+        if (!rec) return null;
+        const sm = /stream\r?\n/.exec(rec.body);
+        if (!sm) return null;
+        const endStreamRel = rec.body.lastIndexOf("endstream");
+        if (endStreamRel <= sm.index) return null;
+        const absStart = rec.start + sm.index + sm[0].length;
+        let absEnd = rec.start + endStreamRel;
+        while (absEnd > absStart && (rawBytes[absEnd - 1] === 10 || rawBytes[absEnd - 1] === 13)) absEnd--;
+        if (absEnd <= absStart) return null;
+        const slice = rawBytes.subarray(absStart, absEnd);
+        let decoded = null;
+        if (rec.body.includes("/FlateDecode")) {
+          decoded = await decompressPdfStream(slice);
+        } else {
+          decoded = new TextDecoder("latin1").decode(slice);
+        }
+        streamCache.set(num, decoded);
+        return decoded;
+      };
+
+      // Mapear objeto Fuente -> tabla ToUnicode
+      const fontCmaps = new Map();
+      for (const [num, rec] of objs.entries()) {
+        const tm = rec.body.match(/\/ToUnicode\s+(\d+)\s+\d+\s+R/);
+        if (tm) {
+          const st = await getObjStreamText(parseInt(tm[1], 10));
+          const cmap = _parsePdfToUnicodeCMap(st);
+          if (Object.keys(cmap).length > 0) fontCmaps.set(num, cmap);
+        }
+      }
+
+      // Recorrer páginas y decodificar streams de contenido respetando /F1 .. Tf
+      const pageTexts = [];
+      for (const [, rec] of objs.entries()) {
+        if (!/\/Type\s*\/Page\b(?!s)/.test(rec.body)) continue;
+        let resBody = rec.body;
+        const rm = rec.body.match(/\/Resources\s+(\d+)\s+\d+\s+R/);
+        if (rm && objs.has(parseInt(rm[1], 10))) resBody = objs.get(parseInt(rm[1], 10)).body;
+
+        const fmap = {};
+        let fmTxt = "";
+        const fmInline = resBody.match(/\/Font\s*<<([\s\S]*?)>>/);
+        if (fmInline) {
+          fmTxt = fmInline[1];
+        } else {
+          const fmRef = resBody.match(/\/Font\s+(\d+)\s+\d+\s+R/);
+          if (fmRef && objs.has(parseInt(fmRef[1], 10))) fmTxt = objs.get(parseInt(fmRef[1], 10)).body;
+        }
+        for (const m of fmTxt.matchAll(/\/([A-Za-z0-9_+-]+)\s+(\d+)\s+\d+\s+R/g)) {
+          fmap[m[1]] = fontCmaps.get(parseInt(m[2], 10)) || null;
+        }
+
+        const cRefs = [];
+        const cmSingle = rec.body.match(/\/Contents\s+(\d+)\s+\d+\s+R/);
+        if (cmSingle) {
+          cRefs.push(parseInt(cmSingle[1], 10));
+        } else {
+          const cmArr = rec.body.match(/\/Contents\s*\[([\s\S]*?)\]/);
+          if (cmArr) {
+            for (const x of cmArr[1].matchAll(/(\d+)\s+\d+\s+R/g)) cRefs.push(parseInt(x[1], 10));
+          }
+        }
+
+        for (const cref of cRefs) {
+          const st = await getObjStreamText(cref);
+          if (!st) continue;
+          let curCmap = null;
+          const tokRe = /\/([A-Za-z0-9_+-]+)\s+[\d.]+\s+Tf|\((?:\\.|[^\\()])*\)|<([0-9A-Fa-f]+)>|(-?\d+(?:\.\d+)?)\s*(?=[(<])|T[dD*m]|ET/g;
+          let m;
+          while ((m = tokRe.exec(st)) !== null) {
+            const tok = m[0];
+            if (m[1]) {
+              curCmap = fmap[m[1]] || null;
+            } else if (m[3]) {
+              if (parseFloat(m[3]) < -180) pageTexts.push(" ");
+            } else if (tok === "Td" || tok === "TD" || tok === "T*" || tok === "Tm" || tok === "ET") {
+              pageTexts.push(" ");
+            } else if (m[2]) {
+              const hx = m[2];
+              if (curCmap) {
+                let use4 = false;
+                if (hx.length % 4 === 0) {
+                  for (let i = 0; i < hx.length; i += 4) {
+                    if (curCmap[parseInt(hx.slice(i, i + 4), 16)] !== undefined) { use4 = true; break; }
+                  }
+                }
+                const step = use4 ? 4 : 2;
+                let s = "";
+                for (let i = 0; i + step <= hx.length; i += step) {
+                  s += curCmap[parseInt(hx.slice(i, i + step), 16)] || "";
+                }
+                pageTexts.push(s);
+              } else if (hx.length % 2 === 0) {
+                let s = "";
+                for (let i = 0; i + 2 <= hx.length; i += 2) {
+                  const code = parseInt(hx.slice(i, i + 2), 16);
+                  if (code >= 32 && code < 127) s += String.fromCharCode(code);
+                }
+                pageTexts.push(s);
+              }
+            } else if (tok.startsWith("(")) {
+              const unesc = tok.slice(1, -1).replace(/\\([()\\])/g, "$1");
+              if (curCmap) {
+                let s = "";
+                for (let i = 0; i < unesc.length; i++) {
+                  const mapped = curCmap[unesc.charCodeAt(i)];
+                  s += mapped !== undefined ? mapped : unesc[i];
+                }
+                pageTexts.push(s);
+              } else {
+                pageTexts.push(unesc);
+              }
+            }
+          }
+        }
+      }
+
+      const decodedText = pageTexts.join("").replace(/\ufb01/g, "fi").replace(/\ufb02/g, "fl").replace(/\s+/g, " ").trim();
+      if (decodedText.length > 40) return decodedText;
+
+      // Fallback para PDFs simples sin objetos /Page estándar
+      const chunks = [];
+      const direct = extractTextOpsFromPdfChunk(latin1);
+      if (direct.length > 20) chunks.push(direct);
+      const streamRe = /stream\r?\n([\s\S]*?)endstream/g;
+      let sm, count = 0;
+      while ((sm = streamRe.exec(latin1)) !== null && count < 80) {
+        count++;
+        const startIdx = sm.index + sm[0].indexOf("\n") + 1;
+        const endIdx = sm.index + sm[0].lastIndexOf("endstream");
+        if (endIdx <= startIdx) continue;
+        let slice = rawBytes.subarray(startIdx, endIdx);
+        while (slice.length > 0 && (slice[slice.length - 1] === 10 || slice[slice.length - 1] === 13)) slice = slice.subarray(0, slice.length - 1);
+        if (slice.length < 8) continue;
+        const dec = await decompressPdfStream(slice);
+        if (dec) {
+          const txt = extractTextOpsFromPdfChunk(dec);
+          if (txt.length > 4) chunks.push(txt);
+        }
+      }
+      return chunks.join(" ").replace(/\s+/g, " ").trim();
+    }
+
+    function parseSatDeclarationText(text) {
+      const upper = String(text || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      // Compactar letras separadas por espacios de kerning en PDFs del SAT (ej. "O C T U B R E" -> "OCTUBRE")
+      const compact = upper.replace(/\s+/g, "");
+      const monthsMap = {
+        "ENERO": "01", "FEBRERO": "02", "MARZO": "03", "ABRIL": "04",
+        "MAYO": "05", "JUNIO": "06", "JULIO": "07", "AGOSTO": "08",
+        "SEPTIEMBRE": "09", "OCTUBRE": "10", "NOVIEMBRE": "11", "DICIEMBRE": "12"
+      };
+
+      // 1) Detectar RFC (en texto normal o compacto)
+      const rfcMatch = compact.match(/RFC:?([A-Z&Ñ]{3,4}\d{6}[A-Z0-9]{3})/) || upper.match(/\b([A-Z&Ñ]{3,4}\d{6}[A-Z0-9]{3})\b/);
+      const rfc = rfcMatch ? rfcMatch[1] : "";
+
+      // 2) Detectar Número de Operación (para evitar duplicados entre Acuse y Recibo de Pago del mismo mes)
+      const opMatch = compact.match(/NUMERODEOPE[A-Z]*:?(\d{8,16})/);
+      const numOperacion = opMatch ? opMatch[1] : "";
+
+      // 3) Detectar Ejercicio (2020–2035) y Periodo (prioriza la zona "PERIODO DE LA DECLARACION" / "PERIODO:")
+      const isComplementaria = /COMPLEMENTARIA/.test(compact);
+      const yearMatch = compact.match(/EJERCICIO:?(20[23]\d)/) || upper.match(/\b(20[23]\d)\b/);
+      const year = yearMatch ? yearMatch[1] : String(TODAY_YEAR);
+      let declaredMonthKey = "";
+      const perZoneMatch = compact.match(/PERIODO(?:DELADECLARACION)?:?([A-Z]{4,14})/);
+      if (perZoneMatch) {
+        for (const [mName, mNum] of Object.entries(monthsMap)) {
+          if (perZoneMatch[1].startsWith(mName)) {
+            declaredMonthKey = `${year}-${mNum}`;
+            break;
+          }
+        }
+      }
+      if (!declaredMonthKey) {
+        for (const [mName, mNum] of Object.entries(monthsMap)) {
+          if (compact.includes(mName)) {
+            declaredMonthKey = `${year}-${mNum}`;
+            break;
+          }
+        }
+      }
+
+      // 4) Extraer bloque IVA (prioriza "IVASIMPLIFICADO" o "VALORAGREGADO") — NUNCA buscar en zona de ISR
+      const ivaIdx = compact.indexOf("IVASIMPLIFICADO") >= 0
+        ? compact.indexOf("IVASIMPLIFICADO")
+        : (compact.indexOf("VALORAGREGADO") >= 0 ? compact.indexOf("VALORAGREGADO") : compact.indexOf("IVA"));
+      const ivaZone = ivaIdx >= 0 ? compact.slice(ivaIdx, ivaIdx + 320) : "";
+
+      const parseNum = (s) => {
+        if (!s) return 0;
+        const v = parseFloat(String(s).replace(/,/g, ""));
+        return Number.isFinite(v) && v > 0 ? v : 0;
+      };
+
+      let ivaFavorPesos = 0;
+      const favPatterns = [
+        /(?:CANTIDADAFAVOR|SALDOAFAVOR|IMPUESTOAFAVOR|IVAAFAVOR|AFAVOR):?\$?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/
+      ];
+      if (ivaZone) {
+        for (const rx of favPatterns) {
+          const m = ivaZone.match(rx);
+          if (m && parseNum(m[1]) > 0) {
+            ivaFavorPesos = parseNum(m[1]);
+            break;
+          }
+        }
+      }
+
+      // 5) Detectar monto pagado / a cargo (cuando NO hay IVA a favor)
+      let ivaCargoPesos = 0;
+      const ivaCargoM = ivaZone ? ivaZone.match(/(?:CANTIDADAPAGAR|CANTIDADACARGO|ACARGO):?\$?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/) : null;
+      if (ivaCargoM) ivaCargoPesos = parseNum(ivaCargoM[1]);
+
+      let totalPagadoPesos = 0;
+      const impPagM = compact.match(/(?:IMPORTEPAGADO|TOTALAPAGAR):?\$?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/);
+      if (impPagM) totalPagadoPesos = parseNum(impPagM[1]);
+      if (totalPagadoPesos === 0) {
+        // Sumar todas las "CANTIDADAPAGAR:X" (ej. ISR 192 + IVA 2,549 = 2,741)
+        let sumPag = 0;
+        for (const m of compact.matchAll(/CANTIDADAPAGAR:?\$?([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/g)) {
+          sumPag += parseNum(m[1]);
+        }
+        totalPagadoPesos = sumPag || ivaCargoPesos;
+      }
+
+      const type = ivaFavorPesos > 0 ? "favor" : "pago";
+      const amountCents = ivaFavorPesos > 0 ? toCents(ivaFavorPesos) : toCents(totalPagadoPesos);
+      const effectiveMonthKey = declaredMonthKey ? shiftMonthKey(declaredMonthKey, 1) : (state.monthKey || CURRENT_MK);
+      return {
+        rfc,
+        numOperacion,
+        isComplementaria,
+        declaredMonthKey,
+        effectiveMonthKey,
+        type,
+        ivaFavorCents: toCents(ivaFavorPesos),
+        ivaCargoCents: toCents(ivaCargoPesos),
+        totalPagadoCents: toCents(totalPagadoPesos),
+        amountCents,
+        hasReadableText: compact.length > 40
+      };
+    }
+
+    function syncIvaCarryFromAcuses() {
+      const b = state.vault.business;
+      if (!Array.isArray(b.acuseHistory) || !b.acuseHistory.length) return;
+      const asc = [...b.acuseHistory]
+        .filter(a => a && /^\d{4}-\d{2}$/.test(_acuseMk(a)))
+        .sort((a, c) => _acuseMk(a).localeCompare(_acuseMk(c)));
+      if (!asc.length) return;
+      let carry = 0;
+      const usedMonths = [];
+      asc.forEach(a => {
+        const am = _acuseMk(a);
+        if (a.type === "favor") {
+          carry += Math.max(0, Math.round(Number(a.amountCents) || 0));
+          usedMonths.push(am);
+        } else {
+          const ivaCargo = Math.max(0, Math.round(Number(a.ivaCargoCents) || 0));
+          if (ivaCargo > 0 && carry > 0) carry = Math.max(0, carry - ivaCargo);
+        }
+      });
+      const latest = asc[asc.length - 1];
+      b.ivaCarryInitCents = carry;
+      b.ivaCarryInitMonth = shiftMonthKey(_acuseMk(latest), 1);
+      b.ivaCarryInitNote = usedMonths.length > 1
+        ? `${usedMonths.length} acuses a favor (${usedMonths[0]}–${usedMonths[usedMonths.length - 1]})`
+        : (latest.note || `Acuse SAT ${fmtMonth(_acuseMk(latest))}`);
+    }
+
+    function upsertAcuseRecord(rec) {
+      const b = state.vault.business;
+      if (!Array.isArray(b.acuseHistory)) b.acuseHistory = [];
+      if (!b.declaredMonths) b.declaredMonths = {};
+      const mk = _acuseMk(rec);
+      const idx = b.acuseHistory.findIndex(a => _acuseMk(a) === mk);
+      if (idx >= 0) {
+        b.acuseHistory[idx] = { ...b.acuseHistory[idx], ...rec, declaredMonthKey: mk };
+      } else {
+        b.acuseHistory.unshift({ id: `acuse_${Date.now()}_${Math.random().toString(36).slice(2,5)}`, ...rec, declaredMonthKey: mk });
+      }
+      b.acuseHistory.sort((a, c) => _acuseMk(c).localeCompare(_acuseMk(a)));
+      b.declaredMonths[mk] = true;
+    }
+
+    function openAcuseModal() {
+      const b = state.vault.business;
+      const hist = Array.isArray(b.acuseHistory) ? b.acuseHistory : [];
+      const defaultDecl = shiftMonthKey(state.monthKey, -1);
+      const curAmt = (b.ivaCarryInitCents || 0) > 0 ? ((b.ivaCarryInitCents || 0) / 100).toFixed(2) : "";
+      openModal(`
+        <h3>Acuses SAT e IVA a favor</h3>
+        <div class="card-sub" style="margin-top:4px;">Sube uno o varios PDFs de <strong>Acuse de Recibo del SAT</strong> (100% local en tu navegador) o captura el saldo inicial manualmente.</div>
+        <div class="field">
+          <label class="dropzone" style="justify-content:center;text-align:center;flex-direction:column;gap:4px;padding:14px;">
+            <strong style="font-size:13px;">📄 Subir 1 o varios PDFs de Acuse SAT</strong>
+            <span class="card-sub">Detecta periodo, IVA a favor, pagos y complementarias</span>
+            <input type="file" accept="application/pdf,.pdf" multiple class="hidden" onchange="handleSatPdfUploadWeb(event)" />
+          </label>
+          <div id="sat_pdf_msg" class="card-sub hidden" style="margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--sub);color:var(--text);"></div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Resultado</label>
+            <select id="ac_type" class="inp">
+              <option value="favor">IVA a favor</option>
+              <option value="pago">Impuesto pagado / $0</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Mes declarado</label>
+            <input id="ac_month" type="month" class="inp num" value="${defaultDecl}" />
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Monto ($ MXN)</label>
+            <input id="ac_amt" class="inp num" value="${curAmt}" placeholder="0.00" />
+          </div>
+          <div class="field">
+            <label>Nota (opcional)</label>
+            <input id="ac_note" class="inp" value="${esc(b.ivaCarryInitNote || "")}" placeholder="Ej. Acuse SAT" />
+          </div>
+        </div>
+        ${hist.length ? `
+          <div class="field">
+            <label>Historial de acuses (${hist.length})</label>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;">
+              ${hist.map(a => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--sub);font-size:12px;">
+                  <div>
+                    <strong>${fmtMonth(_acuseMk(a))}</strong>
+                    <span class="tag ${a.type==='favor'?'t-ok':'t-mut'}" style="margin-left:6px;">${a.type==='favor'?'IVA a favor':'Pagado / $0'}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <strong class="num">${fmt(a.amountCents || 0)}</strong>
+                    <button type="button" class="btn btn-rose btn-sm" style="padding:3px 8px;" onclick="deleteAcuseItem('${esc(a.id || _acuseMk(a))}')">✕</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+        <div class="modal-actions">
+          ${(b.ivaCarryInitCents||0) > 0 || hist.length ? `<button type="button" class="btn btn-rose" onclick="clearInitialIvaBalanceWeb()">Quitar saldo</button>` : ""}
+          <button type="button" class="btn btn-soft" onclick="closeModal()">Cerrar</button>
+          <button type="button" class="btn btn-dark" onclick="saveAcuseManualWeb()">Guardar</button>
+        </div>
+      `);
+    }
+
+    async function handleSatPdfUploadWeb(ev) {
+      const files = Array.from(ev.target.files || []);
+      if (!files.length) return;
+      const msgEl = document.getElementById("sat_pdf_msg");
+      if (msgEl) { msgEl.classList.remove("hidden"); msgEl.textContent = files.length > 1 ? `Leyendo ${files.length} PDFs del SAT…` : "Leyendo PDF del SAT…"; }
+      const b = state.vault.business;
+      if (files.length === 1) {
+        try {
+          const text = await extractPdfTextOffline(await files[0].arrayBuffer());
+          const p = parseSatDeclarationText(text);
+          if (p.rfc && !b.rfc) b.rfc = p.rfc;
+          const dm = document.getElementById("ac_month");
+          const tp = document.getElementById("ac_type");
+          const am = document.getElementById("ac_amt");
+          const nt = document.getElementById("ac_note");
+          if (dm && p.declaredMonthKey) dm.value = p.declaredMonthKey;
+          if (tp) tp.value = p.type;
+          if (am) am.value = p.amountCents > 0 ? (p.amountCents / 100).toFixed(2) : "0.00";
+          if (nt) nt.value = p.declaredMonthKey ? `Acuse SAT${p.isComplementaria ? " Complementaria" : ""} ${fmtMonth(p.declaredMonthKey)}` : files[0].name.slice(0, 32);
+          if (msgEl) msgEl.textContent = p.ivaFavorCents > 0
+            ? `✓ Detectado IVA a favor de ${fmt(p.ivaFavorCents)} (${fmtMonth(p.declaredMonthKey)}). Revisa y toca Guardar.`
+            : (p.totalPagadoCents > 0 ? `✓ Detectado acuse pagado por ${fmt(p.totalPagadoCents)} (${fmtMonth(p.declaredMonthKey)}). Revisa y toca Guardar.` : "Periodo detectado. Verifica monto y toca Guardar.");
+        } catch {
+          if (msgEl) msgEl.textContent = "No se pudo leer este PDF. Captura los datos manualmente abajo.";
+        }
+        return;
+      }
+      let ok = 0, fail = 0;
+      for (const f of files) {
+        try {
+          const p = parseSatDeclarationText(await extractPdfTextOffline(await f.arrayBuffer()));
+          if (!p.declaredMonthKey) { fail++; continue; }
+          if (p.rfc && !b.rfc) b.rfc = p.rfc;
+          upsertAcuseRecord({
+            declaredMonthKey: p.declaredMonthKey, effectiveMonthKey: p.effectiveMonthKey,
+            type: p.type, amountCents: p.amountCents, ivaCargoCents: p.ivaCargoCents,
+            isComplementaria: Boolean(p.isComplementaria),
+            note: `Acuse SAT${p.isComplementaria ? " Complementaria" : ""} ${fmtMonth(p.declaredMonthKey)}`,
+            savedAtIso: TODAY_ISO
+          });
+          ok++;
+        } catch { fail++; }
+      }
+      syncIvaCarryFromAcuses();
+      schedulePush();
+      render();
+      openAcuseModal();
+      toast(`✓ ${ok} acuse(s) importados${fail ? ` · ${fail} no legibles` : ""}`);
+    }
+
+    function saveAcuseManualWeb() {
+      const mk = document.getElementById("ac_month")?.value || "";
+      if (!/^\d{4}-\d{2}$/.test(mk)) return toast("Selecciona un mes válido");
+      const type = document.getElementById("ac_type")?.value || "favor";
+      const amt = Math.max(0, toCents(document.getElementById("ac_amt")?.value));
+      const note = (document.getElementById("ac_note")?.value || "").trim() || `Acuse SAT ${fmtMonth(mk)}`;
+      upsertAcuseRecord({ declaredMonthKey: mk, effectiveMonthKey: shiftMonthKey(mk, 1), type, amountCents: amt, ivaCargoCents: 0, isComplementaria: false, note, savedAtIso: TODAY_ISO });
+      syncIvaCarryFromAcuses();
+      closeModal(); schedulePush(); render(); toast("✓ Acuse guardado");
+    }
+
+    function deleteAcuseItem(idOrMk) {
+      const b = state.vault.business;
+      b.acuseHistory = (b.acuseHistory || []).filter(a => a.id !== idOrMk && _acuseMk(a) !== idOrMk);
+      if (!b.acuseHistory.length) { b.ivaCarryInitCents = 0; b.ivaCarryInitMonth = ""; b.ivaCarryInitNote = ""; }
+      else syncIvaCarryFromAcuses();
+      schedulePush(); render(); openAcuseModal(); toast("Acuse eliminado");
+    }
+
+    function clearInitialIvaBalanceWeb() {
+      const b = state.vault.business;
+      b.ivaCarryInitCents = 0; b.ivaCarryInitMonth = ""; b.ivaCarryInitNote = "";
+      b.acuseHistory = [];
+      closeModal(); schedulePush(); render(); toast("Saldo inicial eliminado");
+    }
+
+    // ======= CONFIGURACIÓN FISCAL DEL NEGOCIO + RECLASIFICACIÓN XML =======
+    function openBizConfigModal() {
+      const b = state.vault.business;
+      openModal(`
+        <h3>Configuración del negocio</h3>
+        <div class="field"><label>Nombre comercial</label><input id="bc_n" class="inp" value="${esc(b.name || "")}" placeholder="Mi Negocio" /></div>
+        <div class="field"><label>RFC (12 o 13 caracteres)</label><input id="bc_rfc" class="inp" style="text-transform:uppercase;" maxlength="13" value="${esc(b.rfc || "")}" placeholder="XAXX010101000" /></div>
+        <div class="field"><label>Régimen fiscal</label>
+          <select id="bc_reg" class="inp" onchange="document.getElementById('bc_arr_wrap').classList.toggle('hidden', this.value!=='arrendamiento');document.getElementById('bc_plat_wrap').classList.toggle('hidden', this.value!=='plataformas');">
+            <option value="resico_pf" ${b.regime==='resico_pf'?'selected':''}>RESICO Persona Física (626)</option>
+            <option value="act_empresarial" ${b.regime==='act_empresarial'?'selected':''}>Actividad Empresarial / Profesional (612)</option>
+            <option value="arrendamiento" ${b.regime==='arrendamiento'?'selected':''}>Arrendamiento (606)</option>
+            <option value="plataformas" ${b.regime==='plataformas'?'selected':''}>Plataformas Digitales (625)</option>
+          </select>
+        </div>
+        <div class="field ${b.regime==='arrendamiento'?'':'hidden'}" id="bc_arr_wrap">
+          <label>Deducción en Arrendamiento</label>
+          <select id="bc_arr" class="inp">
+            <option value="blind35" ${(b.arrDeductionMode||'blind35')==='blind35'?'selected':''}>Deducción ciega 35% (sin comprobar gastos)</option>
+            <option value="expenses" ${b.arrDeductionMode==='expenses'?'selected':''}>Gastos reales con factura CFDI</option>
+          </select>
+        </div>
+        <div class="field ${b.regime==='plataformas'?'':'hidden'}" id="bc_plat_wrap">
+          <label>Tipo de actividad en Plataformas</label>
+          <select id="bc_plat" class="inp">
+            <option value="delivery" ${(b.platformKind||'delivery')==='delivery'?'selected':''}>Transporte / Reparto / Servicios (2.1%)</option>
+            <option value="goods" ${b.platformKind==='goods'?'selected':''}>Venta de bienes (1.0%)</option>
+            <option value="lodging" ${b.platformKind==='lodging'?'selected':''}>Hospedaje (4.0%)</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-soft" onclick="closeModal()">Cancelar</button>
+          <button type="button" class="btn btn-dark" onclick="saveBizConfig()">Guardar y reclasificar</button>
+        </div>
+      `);
+    }
+
+    function saveBizConfig() {
+      const b = state.vault.business;
+      const prevRfc = (b.rfc || "").toUpperCase().trim();
+      const nextRfc = (document.getElementById("bc_rfc")?.value || "").toUpperCase().trim();
+      b.name = (document.getElementById("bc_n")?.value || "").trim() || "Mi Negocio";
+      b.rfc = nextRfc;
+      b.regime = document.getElementById("bc_reg")?.value || "resico_pf";
+      b.arrDeductionMode = document.getElementById("bc_arr")?.value || "blind35";
+      b.platformKind = document.getElementById("bc_plat")?.value || "delivery";
+      let moved = 0;
+      if (nextRfc.length >= 12 && nextRfc !== prevRfc) moved = reclassifyBizXmlsByRfc(nextRfc);
+      closeModal(); schedulePush(); render();
+      toast(moved > 0 ? `✓ Guardado · ${moved} XML reclasificado(s)` : "✓ Configuración guardada");
+    }
+
+    function reclassifyBizXmlsByRfc(myRfc) {
+      const b = state.vault.business;
+      let moved = 0;
+      const keepInc = [];
+      (b.incomeEntries || []).forEach(i => {
+        const recRfc = (i.clientRfc || "").toUpperCase();
+        if (i.source === "xml" && recRfc === myRfc) {
+          b.expenses.unshift({
+            id: "bexp_rc_" + Date.now() + Math.random().toString(36).slice(2,5),
+            dateIso: i.issueDateIso || TODAY_ISO, dueDay: parseInt((i.issueDateIso||TODAY_ISO).slice(8,10),10) || 15,
+            label: i.concept || i.clientName || "Gasto XML",
+            expenseGroup: "operativo", formaPago: "03", paymentMethod: i.paymentMethod || "PUE",
+            subtotalCents: Math.abs(i.subtotalCents || 0), ivaCents: Math.abs(i.ivaCents || 0),
+            amount: Math.abs(i.netCents || ((i.subtotalCents||0)+(i.ivaCents||0))),
+            isDeductible: true, nonDedReason: "", isPaid: i.status !== "pending",
+            paidDateIso: i.paidDateIso || "", source: "xml", uuid: i.uuid || ""
+          });
+          moved++;
+        } else keepInc.push(i);
+      });
+      b.incomeEntries = keepInc;
+      return moved;
+    }
+
+    // ======= GUÍA PASO A PASO PARA DECLARAR EN EL PORTAL SAT =======
+    function openSatGuideModal() {
+      const bs = bizSum();
+      const b = state.vault.business;
+      const mLbl = fmtMonth(state.monthKey);
+      openModal(`
+        <h3>Guía para declarar · ${mLbl}</h3>
+        <div class="card-sub" style="margin-top:4px;">Datos reales precargados para tu declaración mensual en <a href="https://www.sat.gob.mx/" target="_blank" rel="noopener">sat.gob.mx ↗</a> (Día 17).</div>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px;font-size:13px;">
+          <div style="padding:11px 13px;border-radius:14px;background:var(--sub);">
+            <strong>1. Ingresos cobrados (Base ISR)</strong>
+            <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>Ingresos sin IVA</span><strong class="num">${fmt(bs.subRev)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span>Retenciones de ISR (PM)</span><strong class="num">${fmt(bs.retIsr)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span><strong>ISR estimado a pagar</strong></span><strong class="num">${fmt(bs.isrPay)}</strong></div>
+          </div>
+          <div style="padding:11px 13px;border-radius:14px;background:var(--sub);">
+            <strong>2. Determinación de IVA</strong>
+            <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>Base 16%</span><strong class="num">${fmt(bs.baseIva16Cents)}</strong></div>
+            ${bs.baseIva8Cents > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Base 8%</span><strong class="num">${fmt(bs.baseIva8Cents)}</strong></div>` : ""}
+            ${bs.baseIva0Cents > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Base 0%</span><strong class="num">${fmt(bs.baseIva0Cents)}</strong></div>` : ""}
+            ${bs.baseExentoCents > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Actividades exentas</span><strong class="num">${fmt(bs.baseExentoCents)}</strong></div>` : ""}
+            <div style="display:flex;justify-content:space-between;"><span>IVA trasladado cobrado</span><strong class="num">${fmt(bs.ivaTras)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span>(-) IVA acreditable (gastos)</span><strong class="num">-${fmt(bs.ivaAcred)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span>(-) IVA retenido (PM / Plat.)</span><strong class="num">-${fmt(bs.retIva)}</strong></div>
+            ${bs.ivaAFavorPrev > 0 ? `<div style="display:flex;justify-content:space-between;"><span>(-) Saldo a favor anterior</span><strong class="num c-emerald">-${fmt(bs.ivaAFavorPrev)}</strong></div>` : ""}
+            <div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px solid var(--border);padding-top:4px;"><strong>${bs.ivaFavor>0?'IVA a favor resultante':'IVA estimado a pagar'}</strong><strong class="num">${fmt(bs.ivaFavor>0?bs.ivaFavor:bs.ivaPay)}</strong></div>
+          </div>
+          <div style="padding:10px 12px;border-radius:14px;background:var(--amber-soft);color:var(--amber);font-size:12px;">
+            Al enviar la declaración, descarga tu <strong>Acuse de Recibo PDF</strong> y súbelo en <em>Acuses SAT / IVA inicial</em> para cerrar el mes y arrastrar automáticamente tu saldo a favor.
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-soft" onclick="openAcuseModal()">Subir Acuse PDF</button>
+          <button type="button" class="btn btn-dark" onclick="closeModal()">Entendido</button>
+        </div>
+      `);
+    }
+
+    // ======= EXPORTACIÓN REAL EXCEL .XLSX (SIN CDN) =======
+    const _crc32Table = (() => {
+      const tbl = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        tbl[i] = c >>> 0;
+      }
+      return tbl;
+    })();
+
+    function _crc32(u8) {
+      let c = 0xFFFFFFFF;
+      for (let i = 0; i < u8.length; i++) c = _crc32Table[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function _escXml(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function _colLetter(idx0) {
+      let n = idx0 + 1, out = "";
+      while (n > 0) {
+        const rem = (n - 1) % 26;
+        out = String.fromCharCode(65 + rem) + out;
+        n = Math.floor((n - 1) / 26);
+      }
+      return out;
+    }
+
+    function _buildZipStored(entries) {
+      const enc = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const { name, content } of entries) {
+        const nameBytes = enc.encode(name);
+        const dataBytes = typeof content === "string" ? enc.encode(content) : content;
+        const crc = _crc32(dataBytes);
+        const size = dataBytes.length;
+
+        const lfh = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(lfh.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true); // UTF-8
+        lv.setUint16(8, 0, true);      // STORED
+        lv.setUint16(10, 0, true);
+        lv.setUint16(12, 0x5421, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        lfh.set(nameBytes, 30);
+
+        localParts.push(lfh, dataBytes);
+
+        const cdh = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cdh.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0x5421, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        cdh.set(nameBytes, 46);
+
+        centralParts.push(cdh);
+        offset += lfh.length + dataBytes.length;
+      }
+
+      const cdSize = centralParts.reduce((a, b) => a + b.length, 0);
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, entries.length, true);
+      ev.setUint16(10, entries.length, true);
+      ev.setUint32(12, cdSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      const totalLen = offset + cdSize + eocd.length;
+      const out = new Uint8Array(totalLen);
+      let pos = 0;
+      for (const p of localParts) { out.set(p, pos); pos += p.length; }
+      for (const p of centralParts) { out.set(p, pos); pos += p.length; }
+      out.set(eocd, pos);
+      return out;
+    }
+
+    function _buildSheetXml(rows) {
+      const colWidths = [];
+      const rowXmls = [];
+
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[r] || [];
+        let cellsXml = "";
+        for (let c = 0; c < row.length; c++) {
+          const raw = row[c];
+          if (raw === null || raw === undefined || raw === "") continue;
+          const ref = `${_colLetter(c)}${r + 1}`;
+          let val = raw, style = 0, isNum = false;
+          if (typeof raw === "object" && raw !== null && "v" in raw) {
+            val = raw.v;
+            style = raw.s || 0;
+            isNum = Boolean(raw.num) || typeof val === "number";
+          } else if (typeof raw === "number") {
+            isNum = true;
+          }
+          const dispLen = isNum ? String(val).length + 4 : String(val).length;
+          colWidths[c] = Math.min(48, Math.max(colWidths[c] || 12, dispLen + 3));
+          const sAttr = style ? ` s="${style}"` : "";
+          if (isNum && Number.isFinite(Number(val))) {
+            cellsXml += `<c r="${ref}"${sAttr}><v>${Number(val)}</v></c>`;
+          } else {
+            cellsXml += `<c r="${ref}" t="inlineStr"${sAttr}><is><t>${_escXml(val)}</t></is></c>`;
+          }
+        }
+        rowXmls.push(`<row r="${r + 1}">${cellsXml}</row>`);
+      }
+
+      const colsXml = colWidths.length
+        ? `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w || 14}" customWidth="1"/>`).join("")}</cols>`
+        : "";
+
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+        colsXml +
+        `<sheetData>${rowXmls.join("")}</sheetData>` +
+        `</worksheet>`;
+    }
+
+    function buildXlsxBytes(sheets) {
+      const safeSheets = sheets.map((sh, i) => ({
+        name: String(sh.name || `Hoja${i + 1}`).replace(/[\[\]:*?/\\]/g, " ").trim().slice(0, 31) || `Hoja${i + 1}`,
+        rows: sh.rows || []
+      }));
+
+      const contentTypes =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+        `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        `<Default Extension="xml" ContentType="application/xml"/>` +
+        `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+        `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+        safeSheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("") +
+        `</Types>`;
+
+      const rootRels =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+        `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+        `</Relationships>`;
+
+      const workbookXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+        `<sheets>` +
+        safeSheets.map((sh, i) => `<sheet name="${_escXml(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("") +
+        `</sheets></workbook>`;
+
+      const wbRels =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+        safeSheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("") +
+        `<Relationship Id="rId${safeSheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+        `</Relationships>`;
+
+      // Styles: 0=Normal, 1=Título bold, 2=Encabezado tabla (azul oscuro + texto blanco), 3=Moneda MXN, 4=Total Moneda bold, 5=Etiqueta Total bold
+      const stylesXml =
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+        `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+        `<numFmts count="1"><numFmt numFmtId="164" formatCode="$#,##0.00"/></numFmts>` +
+        `<fonts count="4">` +
+          `<font><sz val="11"/><name val="Calibri"/></font>` +
+          `<font><b/><sz val="13"/><color rgb="FF0F172A"/><name val="Calibri"/></font>` +
+          `<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>` +
+          `<font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>` +
+        `</fonts>` +
+        `<fills count="4">` +
+          `<fill><patternFill patternType="none"/></fill>` +
+          `<fill><patternFill patternType="gray125"/></fill>` +
+          `<fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill>` +
+          `<fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FF"/><bgColor indexed="64"/></patternFill></fill>` +
+        `</fills>` +
+        `<borders count="2">` +
+          `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+          `<border><left/><right/><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border>` +
+        `</borders>` +
+        `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+        `<cellXfs count="6">` +
+          `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+          `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
+          `<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
+          `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+          `<xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>` +
+          `<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>` +
+        `</cellXfs>` +
+        `</styleSheet>`;
+
+      const entries = [
+        { name: "[Content_Types].xml", content: contentTypes },
+        { name: "_rels/.rels", content: rootRels },
+        { name: "xl/workbook.xml", content: workbookXml },
+        { name: "xl/_rels/workbook.xml.rels", content: wbRels },
+        { name: "xl/styles.xml", content: stylesXml },
+        ...safeSheets.map((sh, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, content: _buildSheetXml(sh.rows) }))
+      ];
+      return _buildZipStored(entries);
+    }
+
+    function exportBizXlsx() {
+      const bs = bizSum();
+      const b = state.vault.business;
+      const mxn = (c, bold=false) => ({ v: Number(((Number(c)||0)/100).toFixed(2)), s: bold ? 4 : 3, num: true });
+      const hdr = (cols) => cols.map(c => ({ v: c, s: 2 }));
+      const sheets = [
+        {
+          name: "Resumen Fiscal",
+          rows: [
+            [{ v: `FlujoMX — Resumen Fiscal ${fmtMonth(state.monthKey)}`, s: 1 }],
+            ["Negocio", b.name || "Mi Negocio", "RFC", b.rfc || ""],
+            ["Régimen", bs.regime, "Tarifa", bs.rateLabel],
+            [],
+            hdr(["Concepto", "Monto (MXN)"]),
+            ["Base gravable ISR", mxn(bs.isrBase)],
+            ["ISR causado del mes", mxn(bs.isrCaus)],
+            ["(-) Retenciones de ISR", mxn(-bs.retIsr)],
+            [bs.isrFavor > 0 ? "ISR a favor" : "ISR neto a pagar", mxn(bs.isrFavor > 0 ? bs.isrFavor : bs.isrPay, true)],
+            [],
+            ["IVA trasladado cobrado", mxn(bs.ivaTras)],
+            ["(-) IVA retenido (PM / Plat.)", mxn(-bs.retIva)],
+            ["(-) IVA acreditable CFDI", mxn(-bs.ivaAcred)],
+            ["(-) IVA a favor anterior", mxn(-bs.ivaAFavorPrev)],
+            [bs.ivaFavor > 0 ? "IVA a favor" : "IVA neto a pagar", mxn(bs.ivaFavor > 0 ? bs.ivaFavor : bs.ivaPay, true)],
+            [],
+            [{ v: "Total estimado a pagar SAT", s: 5 }, mxn(bs.totalTax, true)]
+          ]
+        },
+        {
+          name: "Ingresos Cobrados",
+          rows: [
+            hdr(["Fecha", "Concepto", "Cliente", "Método", "IVA", "Subtotal", "Ret ISR", "Ret IVA", "Neto", "UUID"]),
+            ...bs.paidInc.map(i => [i.paidDateIso || i.issueDateIso, i.concept, i.clientName, i.paymentMethod || "PUE", i.ivaMode || "16", mxn(i.subtotalCents), mxn(i.retIsrCents), mxn(i.retIvaCents), mxn(i.netCents), i.uuid || ""])
+          ]
+        },
+        {
+          name: "Gastos Deducibles",
+          rows: [
+            hdr(["Fecha", "Concepto", "Grupo", "FormaPago", "Subtotal", "IVA", "Total", "UUID"]),
+            ...bs.dedExpenses.map(e => [e.paidDateIso || e.dateIso, e.label, e.expenseGroup || "operativo", e.formaPago || "", mxn(e.subtotalCents), mxn(e.ivaCents), mxn(e.amount), e.uuid || ""])
+          ]
+        },
+        {
+          name: "No Deducibles",
+          rows: [
+            hdr(["Fecha", "Concepto", "Motivo", "Total"]),
+            ...bs.nonDedExpenses.map(e => [e.dateIso, e.label, e.nonDedReason || "No deducible", mxn(e.amount)])
+          ]
+        }
+      ];
+      const bytes = buildXlsxBytes(sheets);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `FlujoMX_Contabilidad_${state.monthKey}.xlsx`;
+      a.click();
+      toast(`✓ Descargado FlujoMX_Contabilidad_${state.monthKey}.xlsx`);
     }
 
     // ======= QR LOGIN COVER (2 MIN EXPIRY + POLLING) =======
