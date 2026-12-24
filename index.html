@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlujoMX Web · Finanzas Personales, Negocio y Control Fiscal SAT</title>
+  <meta name="description" content="Plataforma web de escritorio de FlujoMX sincronizada con tu app Android: lee tus XML CFDI 4.0 en tu navegador, calcula tu apartado SAT y administra tus deudas y quincenas." />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --sidebar: #f4f5f7;
+      --card: #ffffff;
+      --sub: #f7f8fa;
+      --pill-bg: #eef0f3;
+      --hover: #f2f3f6;
+      --border: rgba(17, 19, 24, 0.06);
+      --border-strong: rgba(17, 19, 24, 0.13);
+      --text: #111318;
+      --text-2: #3b404b;
+      --muted: #767d8a;
+      --accent: #111318;
+      --accent-text: #ffffff;
+      --emerald: #0d9f6e;
+      --emerald-soft: rgba(13, 159, 110, 0.10);
+      --amber: #c77700;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --rose: #d92d52;
+      --rose-soft: rgba(217, 45, 82, 0.10);
+      --indigo: #4348d9;
+      --indigo-soft: rgba(67, 72, 217, 0.09);
+      --shadow: 0 2px 14px rgba(17, 19, 24, 0.035), 0 1px 2px rgba(17, 19, 24, 0.03);
+      --shadow-lg: 0 24px 60px rgba(17, 19, 24, 0.14);
+      --r: 22px;
+    }
+
+    body.dark {
+      --bg: #0c0d10;
+      --sidebar: #0c0d10;
+      --card: #15171c;
+      --sub: #1c1f26;
+      --pill-bg: #22262f;
+      --hover: #1e2129;
+      --border: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #f5f6f8;
+      --text-2: #cdd2dc;
+      --muted: #8a919e;
+      --accent: #f5f6f8;
+      --accent-text: #111318;
+      --emerald: #22c58b;
+      --emerald-soft: rgba(34, 197, 139, 0.14);
+      --amber: #f5a623;
+      --amber-soft: rgba(245, 166, 35, 0.16);
+      --rose: #fb5f7d;
+      --rose-soft: rgba(251, 95, 125, 0.15);
+      --indigo: #7c82ff;
+      --indigo-soft: rgba(124, 130, 255, 0.16);
+      --shadow: 0 2px 16px rgba(0, 0, 0, 0.25);
+      --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    a { color: var(--indigo); text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+    button, input, select { font: inherit; color: inherit; }
+
+    .shell { display: grid; grid-template-columns: 238px minmax(0, 1fr); min-height: 100vh; }
+
+    .sidebar {
+      background: var(--sidebar);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 2px 8px; }
+    .brand img { width: 34px; height: 34px; border-radius: 11px; box-shadow: var(--shadow); }
+    .brand-title { font-weight: 800; font-size: 15px; letter-spacing: -0.025em; line-height: 1.1; }
+    .brand-sub { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+    .nav-section { display: flex; flex-direction: column; gap: 2px; }
+    .nav-sec-lbl { font-size: 10.5px; font-weight: 600; color: var(--muted); padding: 0 12px 6px; letter-spacing: 0.02em; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--text-2);
+      font-weight: 500;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--pill-bg); color: var(--text); }
+    .nav-item.active { background: var(--card); color: var(--text); font-weight: 700; box-shadow: var(--shadow); }
+    .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; opacity: 0.78; }
+    .nav-item.active svg { opacity: 1; }
+    .nav-count {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .side-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+    .account-chip {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .account-row { display: flex; align-items: center; gap: 9px; }
+    .avatar-sm {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-2);
+      flex-shrink: 0;
+    }
+    .dot-live { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: var(--amber); margin-right: 5px; }
+    .dot-live.ok { background: var(--emerald); }
+    .dot-live.err { background: var(--rose); }
+    .side-links { display: flex; justify-content: center; gap: 12px; font-size: 11px; padding-top: 2px; }
+    .side-links a { color: var(--muted); font-weight: 600; }
+
+    .main {
+      padding: 20px 28px 44px;
+      max-width: 1220px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .top-left { display: flex; align-items: center; gap: 12px; }
+    .page-h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .status-pill.ok { color: var(--emerald); background: var(--emerald-soft); box-shadow: none; }
+    .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .month-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--card);
+      border-radius: 999px;
+      padding: 4px 6px;
+      box-shadow: var(--shadow);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .month-switch button {
+      border: none;
+      background: transparent;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      color: var(--text-2);
+    }
+    .month-switch button:hover { background: var(--pill-bg); }
+    .month-switch span { padding: 0 6px; min-width: 72px; text-align: center; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 120ms ease, background 140ms ease;
+      box-shadow: var(--shadow);
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--hover); }
+    .btn:active { transform: scale(0.98); }
+    .btn-dark { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+    .btn-dark:hover { opacity: 0.9; background: var(--accent); color: var(--accent-text); }
+    .btn-soft { background: var(--pill-bg); border-color: transparent; box-shadow: none; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+    .btn-icon { width: 36px; height: 36px; padding: 0; border-radius: 999px; }
+    .btn-emerald { background: var(--emerald-soft); color: var(--emerald); border-color: transparent; box-shadow: none; font-weight: 700; }
+    .btn-rose { background: var(--rose-soft); color: var(--rose); border-color: transparent; box-shadow: none; font-weight: 700; }
+
+    .card { background: var(--card); border-radius: var(--r); padding: 22px; box-shadow: var(--shadow); }
+    .card-tight { padding: 18px 20px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .card-h { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
+    .card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-main-side { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; }
+
+    .hero-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .hero-amount { font-size: 40px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; margin-top: 10px; }
+    .hero-amount .dec { color: var(--muted); font-weight: 600; font-size: 28px; }
+    .hero-meta { margin-top: 8px; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .quick-row { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+    .q-act {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px 8px 8px;
+      border-radius: 999px;
+      border: none;
+      background: var(--pill-bg);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: filter 140ms ease, transform 120ms ease;
+    }
+    .q-act:hover { filter: brightness(0.96); }
+    body.dark .q-act:hover { filter: brightness(1.12); }
+    .q-ico { width: 28px; height: 28px; border-radius: 999px; background: var(--card); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+    .q-act.primary { background: var(--accent); color: var(--accent-text); }
+    .q-act.primary .q-ico { background: rgba(255, 255, 255, 0.16); color: var(--accent-text); }
+    body.dark .q-act.primary .q-ico { background: rgba(0, 0, 0, 0.12); }
+
+    .tax-big { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; margin-top: 8px; }
+    .prog-track { height: 8px; border-radius: 999px; background: var(--pill-bg); overflow: hidden; margin-top: 14px; }
+    .prog-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--emerald), var(--indigo)); transition: width 300ms ease; }
+    .split-line { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .split-line strong { color: var(--text); }
+
+    .mini-kpi-lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .mini-kpi-val { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; margin-top: 6px; }
+    .mini-kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+    .feed { display: flex; flex-direction: column; }
+    .feed-row {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 12px 6px;
+      border-bottom: 1px solid var(--border);
+      border-radius: 12px;
+      transition: background 120ms ease;
+    }
+    .feed-row:last-child { border-bottom: none; }
+    .feed-row:hover { background: var(--hover); }
+    .feed-ava { width: 38px; height: 38px; border-radius: 999px; display: grid; place-items: center; font-weight: 800; font-size: 12px; flex-shrink: 0; }
+    .ava-inc { background: var(--emerald-soft); color: var(--emerald); }
+    .ava-ppd { background: var(--amber-soft); color: var(--amber); }
+    .ava-exp { background: var(--pill-bg); color: var(--text-2); }
+    .ava-bad { background: var(--rose-soft); color: var(--rose); }
+    .feed-main { flex: 1; min-width: 0; }
+    .feed-title { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .feed-meta { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+    .feed-right { text-align: right; flex-shrink: 0; }
+    .feed-amt { font-weight: 800; font-size: 14px; }
+    .c-emerald { color: var(--emerald); }
+    .c-rose { color: var(--rose); }
+    .c-amber { color: var(--amber); }
+
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 18px;
+      padding: 16px 18px;
+      background: var(--sub);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      cursor: pointer;
+      transition: 150ms ease;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--text); background: var(--pill-bg); }
+
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .search { padding: 8px 14px; border-radius: 999px; border: none; background: var(--pill-bg); min-width: 230px; font-size: 13px; }
+    .search:focus { outline: 2px solid var(--border-strong); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { border: none; background: var(--pill-bg); color: var(--muted); padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .chip.active { background: var(--accent); color: var(--accent-text); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th.r, td.r { text-align: right; }
+    td { padding: 13px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--hover); }
+    .sub-line { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+
+    .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .t-ok { background: var(--emerald-soft); color: var(--emerald); }
+    .t-warn { background: var(--amber-soft); color: var(--amber); }
+    .t-bad { background: var(--rose-soft); color: var(--rose); }
+    .t-info { background: var(--indigo-soft); color: var(--indigo); }
+    .t-mut { background: var(--pill-bg); color: var(--text-2); }
+
+    .seg { display: grid; padding: 4px; border-radius: 999px; background: var(--pill-bg); gap: 2px; }
+    .seg button { border: none; background: transparent; padding: 7px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
+    .seg button.active { background: var(--card); color: var(--text); font-weight: 700; box-shadow: var(--shadow); }
+
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+    .cal-dow { text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+    .cal-cell { min-height: 86px; border-radius: 16px; padding: 8px; background: var(--sub); display: flex; flex-direction: column; gap: 4px; }
+    .cal-cell.empty { background: transparent; }
+    .cal-cell.today { background: var(--card); outline: 1.5px solid var(--accent); }
+    .cal-d { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .cal-ev { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .acct-card { background: var(--sub); border-radius: 18px; padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .disclaimer { font-size: 11.5px; color: var(--muted); background: var(--card); border-radius: 18px; padding: 14px 18px; box-shadow: var(--shadow); line-height: 1.55; }
+    .disc-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(12, 13, 16, 0.48); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
+    }
+    .modal-bg.open { display: flex; }
+    .modal { width: 100%; max-width: 460px; background: var(--card); border-radius: 26px; padding: 24px; box-shadow: var(--shadow-lg); max-height: 90vh; overflow-y: auto; }
+    .modal h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.025em; }
+    .field { margin-top: 13px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    .inp { width: 100%; padding: 10px 13px; border-radius: 13px; border: 1px solid var(--border); background: var(--sub); font-size: 13.5px; font-weight: 600; }
+    .inp:focus { outline: 2px solid var(--border-strong); background: var(--card); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(18px);
+      background: var(--accent); color: var(--accent-text); padding: 10px 18px; border-radius: 999px;
+      font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: 180ms ease; z-index: 80;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    .hidden { display: none !important; }
+    .menu-btn { display: none; }
+
+    @media (max-width: 1040px) { .hero-grid, .grid-main-side, .grid-3 { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: fixed; left: -260px; z-index: 50; transition: left 180ms ease; width: 248px; box-shadow: var(--shadow-lg); }
+      .sidebar.open { left: 0; }
+      .menu-btn { display: inline-flex; }
+      .main { padding: 14px 14px 36px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .hero-amount { font-size: 32px; }
+      .cal-cell { min-height: 60px; padding: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <img src="./icon.svg" alt="FlujoMX" />
+        <div>
+          <div class="brand-title">FlujoMX</div>
+          <div class="brand-sub">Negocios · Web</div>
+        </div>
+      </div>
+
+      <nav class="nav-section">
+        <div class="nav-sec-lbl">Espacio</div>
+        <button class="nav-item active" data-view="home" onclick="go('home')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+          Inicio
+        </button>
+        <button class="nav-item" data-view="incomes" onclick="go('incomes')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+          Facturas e Ingresos
+          <span class="nav-count hidden" id="navPpdBadge">0</span>
+        </button>
+        <button class="nav-item" data-view="expenses" onclick="go('expenses')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+          Gastos y Proveedores
+        </button>
+        <button class="nav-item" data-view="fiscal" onclick="go('fiscal')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M9 21V10"/><path d="M15 21V10"/><path d="M19 21V10"/><path d="M12 3 2 8h20L12 3z"/></svg>
+          Apartado SAT
+        </button>
+      </nav>
+
+      <nav class="nav-section">
+        <div class="nav-sec-lbl">Tu dinero</div>
+        <button class="nav-item" data-view="personal" onclick="go('personal')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
+          Personal y Deudas
+        </button>
+        <button class="nav-item" data-view="calendar" onclick="go('calendar')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          Calendario
+        </button>
+        <button class="nav-item" data-view="reports" onclick="go('reports')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+          Reportes y Contador
+        </button>
+      </nav>
+
+      <div class="side-bottom">
+        <div class="account-chip">
+          <div class="account-row">
+            <div class="avatar-sm" id="userAva">DM</div>
+            <div style="min-width:0;">
+              <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="userLabel">Modo Demo</div>
+              <div style="font-size:11px;color:var(--muted);"><span class="dot-live" id="syncDot"></span><span id="syncText">Sin enlazar</span></div>
+            </div>
+          </div>
+          <div id="accountActions">
+            <button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>
+          </div>
+        </div>
+        <button class="btn btn-soft btn-sm" style="width:100%;" onclick="toggleDark()" id="themeToggleBtn">🌙 Modo oscuro</button>
+        <div class="side-links">
+          <a href="https://madne99.github.io/FlujoMX-Legal/" target="_blank" rel="noopener">Sitio</a>
+          <a href="https://madne99.github.io/FlujoMX-Legal/guia.html" target="_blank" rel="noopener">Guía</a>
+          <a href="https://madne99.github.io/FlujoMX-Legal/privacidad.html" target="_blank" rel="noopener">Privacidad</a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="top-left">
+          <button class="btn btn-icon menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')" aria-label="Menú">☰</button>
+          <h1 class="page-h1" id="pageTitle">Inicio</h1>
+          <span class="status-pill" id="envPill">Modo Demo · Inicia sesión para ver tus datos</span>
+        </div>
+        <div class="top-right">
+          <div class="month-switch">
+            <button type="button" onclick="shiftMonth(-1)" title="Mes anterior">‹</button>
+            <span id="monthLabel" class="num">Dic 2026</span>
+            <button type="button" onclick="shiftMonth(1)" title="Mes siguiente">›</button>
+          </div>
+          <button class="btn" onclick="triggerXmlUpload()">⬆ Subir XML</button>
+          <button class="btn btn-dark" onclick="openIncomeModal()">+ Nuevo ingreso</button>
+          <input id="xmlFileInput" type="file" accept=".xml" multiple class="hidden" onchange="handleXmlFiles(event)" />
+        </div>
+      </header>
+      <div id="viewRoot" style="display:flex;flex-direction:column;gap:16px;"></div>
+    </main>
+  </div>
+
+  <div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
+    <div class="modal" id="modalBody"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ======= CONFIG SUPABASE (IDÉNTICA A FLUJO MX ANDROID) =======
+    const SUPABASE_URL = "https://zhdilpdonzqmghrecznz.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_TLZTY73FAxKqCxJkzErR8Q_YpfcOmfj";
+    const WEB_SESSION_KEY = "flujomx_web_session_v1";
+    const MONTHS_ES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+    const MONTHS_SHORT = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+    const NOW = new Date();
+    const TODAY_ISO = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, "0")}-${String(NOW.getDate()).padStart(2, "0")}`;
+    const CURRENT_MK = TODAY_ISO.slice(0, 7);
+
+    // Tablas oficiales SAT 2026 (mismas que FlujoMX-App)
+    const ANEXO8_MONTHLY_2026 = [
+      { low: 0.01,       high: 844.59,    fixed: 0.00,      pct: 0.0192 },
+      { low: 844.60,     high: 7168.51,   fixed: 16.22,     pct: 0.0640 },
+      { low: 7168.52,    high: 12598.02,  fixed: 420.95,    pct: 0.1088 },
+      { low: 12598.03,   high: 14644.64,  fixed: 1011.68,   pct: 0.1600 },
+      { low: 14644.65,   high: 17533.64,  fixed: 1339.14,   pct: 0.1792 },
+      { low: 17533.65,   high: 35362.83,  fixed: 1856.84,   pct: 0.2136 },
+      { low: 35362.84,   high: 55736.68,  fixed: 5665.16,   pct: 0.2352 },
+      { low: 55736.69,   high: 106410.50, fixed: 10457.09,  pct: 0.3000 },
+      { low: 106410.51,  high: 141880.66, fixed: 25659.23,  pct: 0.3200 },
+      { low: 141880.67,  high: 425641.99, fixed: 37009.69,  pct: 0.3400 },
+      { low: 425642.00,  high: Infinity,  fixed: 133488.54, pct: 0.3500 }
+    ];
+
+    function createDemoVault() {
+      return {
+        userName: "Demo",
+        tier: "pro",
+        workspace: "business",
+        personalSalaryByMonth: { [CURRENT_MK]: 487241 },
+        fixedSalaryBaseCents: 487241,
+        repeatFixedSalaryAllMonths: true,
+        otherIncomeEntries: [],
+        period: {
+          frequency: "biweekly",
+          weeklyPayday: 5,
+          incomes: [
+            { id: "nomina", label: "Nómina / Sueldo Fijo", amount: 487241 },
+            { id: "otros_ingresos", label: "Otros Ingresos", amount: 0 }
+          ],
+          obligations: [
+            { id: "p1", label: "Movistar Plan", group: "vivienda", cat: "fixed", payFreq: "monthly", amount: 69000, dueDay: 31, dueDateIso: `${CURRENT_MK}-28`, firstDueDateIso: "2026-08-31", isPaid: false, prov: 0 },
+            { id: "p2", label: "Universidad", group: "apartados", cat: "fixed", payFreq: "monthly", splitMode: "2q", amount: 310000, dueDay: 31, dueDateIso: `${CURRENT_MK}-28`, firstDueDateIso: "2026-09-15", isPaid: false, prov: 0 },
+            { id: "p3", label: "Transporte", group: "transporte", cat: "fixed", payFreq: "biweekly", amount: 88000, dueDay: 15, dueDateIso: `${CURRENT_MK}-15`, firstDueDateIso: "2026-05-15", isPaid: false, prov: 0 },
+            { id: "d1", label: "TDC DiDi", group: "deudas", cat: "debt", debtType: "tdc", payFreq: "monthly", amount: 187000, cutDay: 23, dueDay: 31, curr: 1, tot: 1, dueDateIso: `${CURRENT_MK}-28`, isPaid: false, prov: 0 },
+            { id: "d2", label: "TDC Stori", group: "deudas", cat: "debt", debtType: "tdc", payFreq: "monthly", amount: 50000, cutDay: 18, dueDay: 31, curr: 1, tot: 1, dueDateIso: `${CURRENT_MK}-28`, isPaid: false, prov: 0 },
+            { id: "d3", label: "Préstamo nómina", group: "deudas", cat: "debt", debtType: "empresa", payFreq: "monthly", amount: 240500, cutDay: 0, dueDay: 31, curr: 1, tot: 1, dueDateIso: `${CURRENT_MK}-28`, isPaid: false, prov: 0 }
+          ]
+        },
+        business: {
+          configured: true,
+          name: "Mi Negocio",
+          rfc: "",
+          regime: "resico_pf",
+          activityType: "services",
+          platformKind: "delivery",
+          arrDeductionMode: "blind35",
+          incomeEntries: [
+            { id: "i1", issueDateIso: `${CURRENT_MK}-03`, paidDateIso: `${CURRENT_MK}-03`, concept: "Desarrollo web mensual", clientName: "Estudio Norte SA de CV", clientType: "pm", paymentMethod: "PUE", status: "paid", ivaMode: "16", subtotalCents: 1200000, ivaCents: 192000, retIsrCents: 15000, retIvaCents: 128000, netCents: 1249000, paidAmountCents: 1249000, baseIva16Cents: 1200000, uuid: "DEMO-0001" },
+            { id: "i2", issueDateIso: `${CURRENT_MK}-10`, paidDateIso: `${CURRENT_MK}-10`, concept: "Consultoría UX y soporte", clientName: "Sofía Hernández", clientType: "pf", paymentMethod: "PUE", status: "paid", ivaMode: "16", subtotalCents: 593300, ivaCents: 94928, retIsrCents: 0, retIvaCents: 0, netCents: 688228, paidAmountCents: 688228, baseIva16Cents: 593300, uuid: "DEMO-0002" },
+            { id: "i3", issueDateIso: `${CURRENT_MK}-18`, paidDateIso: "", concept: "Rediseño tienda en línea", clientName: "Comercializadora Sol SA", clientType: "pm", paymentMethod: "PPD", status: "pending", ivaMode: "16", subtotalCents: 850000, ivaCents: 136000, retIsrCents: 10625, retIvaCents: 90667, netCents: 884708, paidAmountCents: 0, baseIva16Cents: 850000, uuid: "DEMO-0003" }
+          ],
+          expenses: [
+            { id: "e1", dateIso: `${CURRENT_MK}-02`, label: "Telmex · Fibra oficina", expenseGroup: "operativo", formaPago: "03", paymentMethod: "PUE", subtotalCents: 51638, ivaCents: 8262, amount: 59900, isDeductible: true, nonDedReason: "", isPaid: true },
+            { id: "e2", dateIso: `${CURRENT_MK}-08`, label: "Gasolina (efectivo)", expenseGroup: "operativo", formaPago: "01", paymentMethod: "PUE", subtotalCents: 60345, ivaCents: 9655, amount: 70000, isDeductible: false, nonDedReason: "Combustible en efectivo (Art. 27-III LISR)", isPaid: true, isFuel: true },
+            { id: "e3", dateIso: `${CURRENT_MK}-14`, label: "Servidor nube / Hosting", expenseGroup: "proveedor", formaPago: "04", paymentMethod: "PUE", subtotalCents: 86207, ivaCents: 13793, amount: 100000, isDeductible: true, nonDedReason: "", isPaid: true }
+          ],
+          declaredMonths: {},
+          acuseHistory: []
+        }
+      };
+    }
+
+    const state = {
+      view: "home",
+      monthKey: CURRENT_MK,
+      dark: false,
+      searchInc: "",
+      filterInc: "all",
+      searchExp: "",
+      filterExp: "all",
+      session: null,
+      hydratedUid: "",
+      syncStatus: "demo",
+      vault: createDemoVault()
+    };
+
+    // ======= UTILIDADES =======
+    const fmt = (c) => `${c < 0 ? "-" : ""}$${(Math.abs(Number(c) || 0) / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const fmtHero = (c) => {
+      const neg = c < 0 ? "-" : "";
+      const [intP, decP] = (Math.abs(Number(c) || 0) / 100).toFixed(2).split(".");
+      return `${neg}$${Number(intP).toLocaleString("es-MX")}<span class="dec">.${decP}</span>`;
+    };
+    const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const parseMoney = (v) => {
+      let s = String(v ?? "").trim().replace(/[^0-9.,-]/g, "");
+      if (!s) return 0;
+      if (s.includes(",") && s.includes(".")) s = s.replace(/,/g, "");
+      else if (s.includes(",")) {
+        const p = s.split(",");
+        s = (p.length > 2 || p[1].length === 3) ? s.replace(/,/g, "") : s.replace(",", ".");
+      }
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const toCents = (v) => Math.round(parseMoney(v) * 100);
+    const fmtMonth = (mk) => { const [y, m] = mk.split("-").map(Number); return `${MONTHS_SHORT[(m||1)-1]} ${y}`; };
+    const fmtDate = (iso) => (!iso || iso.length < 10) ? "—" : `${iso.slice(8,10)}/${iso.slice(5,7)}/${iso.slice(2,4)}`;
+    const initials = (txt) => String(txt || "FX").trim().split(/\s+/).slice(0,2).map(w => w[0] || "").join("").toUpperCase();
+    const getMk = (iso) => (typeof iso === "string" && /^\d{4}-\d{2}/.test(iso)) ? iso.slice(0, 7) : CURRENT_MK;
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 2800);
+    }
+    function toggleDark() {
+      state.dark = !state.dark;
+      document.body.classList.toggle("dark", state.dark);
+      document.getElementById("themeToggleBtn").textContent = state.dark ? "☀️ Modo claro" : "🌙 Modo oscuro";
+      try { localStorage.setItem("flujomx_web_dark", state.dark ? "1" : "0"); } catch {}
+    }
+    function shiftMonth(delta) {
+      const [y, m] = state.monthKey.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      state.monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      render();
+    }
+    function go(view) {
+      state.view = view;
+      document.getElementById("sidebar").classList.remove("open");
+      render();
+    }
+
+    function advanceIso(iso, freq, anchorDay) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+      if (!m) return iso || "";
+      let y = +m[1], mo = +m[2] - 1, d = +m[3];
+      if (freq === "weekly") {
+        const dt = new Date(y, mo, d + 7);
+        return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+      }
+      if (freq === "biweekly") {
+        if (d <= 15) {
+          const last = new Date(y, mo + 1, 0).getDate();
+          return `${y}-${String(mo+1).padStart(2,"0")}-${String(Math.min(last, 30)).padStart(2,"0")}`;
+        }
+        const dt = new Date(y, mo + 1, 1);
+        return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-15`;
+      }
+      const step = freq === "bimonthly" ? 2 : 1;
+      const dt = new Date(y, mo + step, 1);
+      const last = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+      return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(Math.min(last, Math.max(1, anchorDay || d))).padStart(2,"0")}`;
+    }
+    function nextRecurringDue(o) {
+      const f = o.payFreq || "monthly";
+      const base = o.firstDueDateIso || o.dueDateIso || "";
+      if (!base || f === "once") return o.dueDateIso || base;
+      let cur = base, g = 0;
+      while (cur < TODAY_ISO && g < 240) {
+        const nx = advanceIso(cur, f, o.dueDay);
+        if (!nx || nx <= cur) break;
+        cur = nx; g++;
+      }
+      return cur;
+    }
+
+    // ======= SUPABASE SYNC (COMPATIBLE 100% CON ANDROID) =======
+    function sbHeaders(token) {
+      return {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${token || SUPABASE_KEY}`,
+        "Content-Type": "application/json"
+      };
+    }
+    function saveWebSession(sess) {
+      state.session = sess;
+      try {
+        if (sess) localStorage.setItem(WEB_SESSION_KEY, JSON.stringify(sess));
+        else localStorage.removeItem(WEB_SESSION_KEY);
+      } catch {}
+    }
+    function loadWebSession() {
+      try {
+        const raw = localStorage.getItem(WEB_SESSION_KEY);
+        if (!raw) return null;
+        const s = JSON.parse(raw);
+        return (s && s.access_token && s.user && s.user.id) ? s : null;
+      } catch { return null; }
+    }
+    async function ensureToken() {
+      if (!state.session) return "";
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (state.session.expires_at && state.session.expires_at - 60 > nowSec) {
+        return state.session.access_token;
+      }
+      if (!state.session.refresh_token) return state.session.access_token || "";
+      try {
+        const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: state.session.refresh_token })
+        });
+        if (!r.ok) return "";
+        const d = await r.json();
+        saveWebSession({
+          access_token: d.access_token,
+          refresh_token: d.refresh_token || state.session.refresh_token,
+          expires_at: Math.floor(Date.now() / 1000) + (d.expires_in || 3600),
+          user: d.user || state.session.user
+        });
+        return d.access_token;
+      } catch { return ""; }
+    }
+    function ensureVaultShape(v) {
+      if (!v || typeof v !== "object") return createDemoVault();
+      if (!v.business || typeof v.business !== "object") v.business = { regime: "resico_pf", incomeEntries: [], expenses: [] };
+      if (!Array.isArray(v.business.incomeEntries)) v.business.incomeEntries = [];
+      if (!Array.isArray(v.business.expenses)) v.business.expenses = [];
+      if (!v.period || typeof v.period !== "object") v.period = { frequency: "biweekly", incomes: [{ id: "nomina", amount: 0 }, { id: "otros_ingresos", amount: 0 }], obligations: [] };
+      if (!Array.isArray(v.period.obligations)) v.period.obligations = [];
+      if (!Array.isArray(v.period.incomes)) v.period.incomes = [{ id: "nomina", amount: 0 }, { id: "otros_ingresos", amount: 0 }];
+      return v;
+    }
+    async function pullVault(silent = true) {
+      if (!state.session || !state.session.user?.id) return false;
+      const uid = String(state.session.user.id);
+      state.syncStatus = "syncing";
+      updateAccountUi();
+      const token = await ensureToken();
+      if (!token) { state.syncStatus = "error"; updateAccountUi(); return false; }
+      try {
+        const resp = await fetch(`${SUPABASE_URL}/rest/v1/user_vault?user_id=eq.${encodeURIComponent(uid)}&select=payload,updated_at`, {
+          headers: sbHeaders(token)
+        });
+        if (!resp.ok) throw new Error();
+        const rows = await resp.json();
+        if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
+          state.vault = ensureVaultShape(rows[0].payload);
+          state.hydratedUid = uid;
+          state.syncStatus = "synced";
+          if (!silent) toast("☁ Datos sincronizados desde tu app FlujoMX");
+        } else {
+          state.hydratedUid = uid;
+          state.syncStatus = "synced";
+          if (!silent) toast("Cuenta conectada (bóveda nueva)");
+        }
+        updateAccountUi();
+        render();
+        return true;
+      } catch {
+        state.syncStatus = "error";
+        updateAccountUi();
+        if (!silent) toast("No se pudo conectar con Supabase");
+        return false;
+      }
+    }
+    let _pushTimer = null;
+    function schedulePush() {
+      if (!state.session || !state.session.user?.id) return;
+      if (state.hydratedUid !== String(state.session.user.id)) return;
+      clearTimeout(_pushTimer);
+      _pushTimer = setTimeout(() => pushVault(true), 900);
+    }
+    async function pushVault(silent = true) {
+      if (!state.session || !state.session.user?.id) return false;
+      const uid = String(state.session.user.id);
+      if (state.hydratedUid !== uid) return false;
+      const token = await ensureToken();
+      if (!token) return false;
+      state.syncStatus = "syncing";
+      updateAccountUi();
+      try {
+        const nowIso = new Date().toISOString();
+        const resp = await fetch(`${SUPABASE_URL}/rest/v1/user_vault?on_conflict=user_id`, {
+          method: "POST",
+          headers: { ...sbHeaders(token), "Prefer": "resolution=merge-duplicates" },
+          body: JSON.stringify({
+            user_id: uid,
+            payload: state.vault,
+            app_version: "web-1.0.0",
+            updated_at: nowIso
+          })
+        });
+        if (!resp.ok) throw new Error();
+        state.syncStatus = "synced";
+        updateAccountUi();
+        if (!silent) toast("☁ Cambios guardados en tu cuenta");
+        return true;
+      } catch {
+        state.syncStatus = "error";
+        updateAccountUi();
+        if (!silent) toast("No se pudo guardar en la nube");
+        return false;
+      }
+    }
+    function signOut() {
+      saveWebSession(null);
+      state.hydratedUid = "";
+      state.syncStatus = "demo";
+      state.vault = createDemoVault();
+      updateAccountUi();
+      render();
+      toast("Sesión cerrada");
+    }
+    function updateAccountUi() {
+      const dot = document.getElementById("syncDot");
+      const txt = document.getElementById("syncText");
+      const lbl = document.getElementById("userLabel");
+      const ava = document.getElementById("userAva");
+      const pill = document.getElementById("envPill");
+      const acts = document.getElementById("accountActions");
+
+      if (state.session && state.session.user) {
+        const email = state.session.user.email || "Usuario FlujoMX";
+        lbl.textContent = state.vault.userName || email;
+        ava.textContent = initials(state.vault.userName || email.split("@")[0]);
+        dot.className = "dot-live " + (state.syncStatus === "synced" ? "ok" : (state.syncStatus === "error" ? "err" : ""));
+        txt.textContent = state.syncStatus === "syncing" ? "Sincronizando…" : (state.syncStatus === "synced" ? "Enlazado · Supabase" : "Error de conexión");
+        pill.textContent = "Conectado · Sincronizado con tu app Android";
+        pill.className = "status-pill ok";
+        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button class="btn btn-rose btn-sm" onclick="signOut()">Salir</button></div>`;
+      } else {
+        lbl.textContent = "Modo Demo";
+        ava.textContent = "DM";
+        dot.className = "dot-live";
+        txt.textContent = "Sin enlazar";
+        pill.textContent = "Modo Demo · Inicia sesión para ver tus datos";
+        pill.className = "status-pill";
+        acts.innerHTML = `<button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>`;
+      }
+    }
+
+    // ======= CÁLCULOS FISCALES REALES SAT 2026 =======
+    function calcResicoPf(subCents) {
+      const m = subCents / 100;
+      const rate = m <= 25000 ? 0.01 : (m <= 50000 ? 0.011 : (m <= 83333.33 ? 0.015 : (m <= 208333.33 ? 0.02 : 0.025)));
+      return { rate, isrCents: Math.round(subCents * rate), label: `${(rate * 100).toFixed(2)}% RESICO` };
+    }
+    function calcAnexo8(baseCents) {
+      const m = baseCents / 100;
+      if (m <= 0) return { rate: 0, isrCents: 0, label: "Sin utilidad" };
+      const b = ANEXO8_MONTHLY_2026.find(x => m >= x.low && m <= x.high) || ANEXO8_MONTHLY_2026[ANEXO8_MONTHLY_2026.length - 1];
+      const isr = b.fixed + (m - b.low) * b.pct;
+      return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Anexo 8 (${(b.pct * 100).toFixed(2)}%)` };
+    }
+
+    function bizSum(mk = state.monthKey) {
+      const b = state.vault.business;
+      const regime = b.regime || "resico_pf";
+      const allInc = b.incomeEntries || [];
+      const paidInc = [];
+      const pendingInc = [];
+      let subRev = 0, ivaTras = 0, retIsr = 0, retIva = 0, netRev = 0, baseExento = 0, baseGrav = 0;
+
+      allInc.forEach(e => {
+        if (!e) return;
+        const eSub = Number(e.subtotalCents) || 0;
+        const eIva = Number(e.ivaCents) || 0;
+        const eRIsr = Number(e.retIsrCents) || 0;
+        const eRIva = Number(e.retIvaCents) || 0;
+        const eNet = Number(e.netCents != null ? e.netCents : (eSub + eIva - eRIsr - eRIva)) || 0;
+
+        if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
+          const totalRep = e.repPayments.reduce((a, p) => a + (Number(p.impPagado) || 0), 0);
+          if (e.status === "pending" && eNet - totalRep > 0) pendingInc.push({ ...e, netCents: eNet - totalRep });
+          e.repPayments.forEach(rp => {
+            if (getMk(rp.fechaPagoIso) !== mk) return;
+            const ratio = eNet > 0 && rp.impPagado > 0 ? Math.min(1, rp.impPagado / eNet) : 1;
+            const ps = Math.round(eSub * ratio), pi = Math.round(eIva * ratio), pri = Math.round(eRIsr * ratio), prv = Math.round(eRIva * ratio), pn = Math.round(eNet * ratio);
+            paidInc.push({ ...e, paidDateIso: rp.fechaPagoIso, subtotalCents: ps, ivaCents: pi, retIsrCents: pri, retIvaCents: prv, netCents: pn });
+            subRev += ps; ivaTras += pi; retIsr += pri; retIva += prv; netRev += pn;
+            if (e.ivaMode === "exempt" || (e.baseExentoCents > 0 && eIva === 0)) baseExento += ps; else baseGrav += ps;
+          });
+          return;
+        }
+        if (e.status === "pending") { pendingInc.push(e); return; }
+        if (getMk(e.paidDateIso || e.issueDateIso) === mk) {
+          paidInc.push(e);
+          subRev += eSub; ivaTras += eIva; retIsr += eRIsr; retIva += eRIva; netRev += eNet;
+          if (e.ivaMode === "exempt" || (e.baseExentoCents > 0 && eIva === 0)) baseExento += eSub; else baseGrav += eSub;
+        }
+      });
+
+      const monthExp = [];
+      let totExp = 0, dedSub = 0, ivaAcred = 0;
+      (b.expenses || []).forEach(e => {
+        if (!e) return;
+        let ea = 0, es = 0, ei = 0, canCredit = false;
+        if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
+          const mReps = e.repPayments.filter(r => getMk(r.fechaPagoIso) === mk);
+          if (!mReps.length) return;
+          mReps.forEach(rp => {
+            const ra = Number(rp.impPagado) || 0;
+            const rs = Number(rp.subtotalCents) || Math.round(ra / 1.16);
+            const ri = Number(rp.ivaCents) || Math.max(0, ra - rs);
+            ea += ra; es += rs; ei += ri;
+          });
+          canCredit = Boolean(e.isDeductible);
+          monthExp.push({ ...e, amount: ea, subtotalCents: es, ivaCents: ei, isPaid: true });
+        } else {
+          const refIso = (e.paymentMethod === "PPD" && e.isPaid && e.paidDateIso) ? e.paidDateIso : e.dateIso;
+          if (getMk(refIso) !== mk) return;
+          monthExp.push(e);
+          ea = Number(e.amount) || 0;
+          es = typeof e.subtotalCents === "number" ? e.subtotalCents : Math.round(ea / 1.16);
+          ei = typeof e.ivaCents === "number" ? e.ivaCents : Math.max(0, ea - es);
+          canCredit = Boolean(e.isDeductible) && !(e.paymentMethod === "PPD" && !e.isPaid);
+        }
+        totExp += ea;
+        if (canCredit) { dedSub += es; ivaAcred += ei; }
+      });
+
+      const exemptNoCredit = subRev > 0 && ivaTras === 0 && baseExento > 0 && baseGrav === 0;
+      if (exemptNoCredit) ivaAcred = 0;
+
+      let isrBase = subRev, isrCaus = 0, rateLabel = "";
+      if (regime === "act_empresarial") {
+        isrBase = Math.max(0, subRev - dedSub);
+        const r = calcAnexo8(isrBase);
+        isrCaus = r.isrCents; rateLabel = r.label;
+      } else if (regime === "arrendamiento") {
+        const useBlind = (b.arrDeductionMode || "blind35") === "blind35";
+        isrBase = Math.max(0, subRev - (useBlind ? Math.round(subRev * 0.35) : dedSub));
+        const r = calcAnexo8(isrBase);
+        isrCaus = r.isrCents; rateLabel = `${useBlind ? "Ciega 35%" : "Gastos CFDI"} · ${r.label}`;
+      } else if (regime === "plataformas") {
+        const pRate = b.platformKind === "goods" ? 0.01 : (b.platformKind === "lodging" ? 0.04 : 0.021);
+        isrCaus = Math.round(subRev * pRate); rateLabel = `Plataformas ${(pRate*100).toFixed(1)}%`;
+      } else {
+        const r = calcResicoPf(subRev);
+        isrCaus = r.isrCents; rateLabel = r.label;
+      }
+
+      const satRound = (c) => Math.round((Number(c) || 0) / 100) * 100;
+      const isrPay = Math.max(0, satRound(isrCaus - retIsr));
+      const isrFavor = Math.max(0, retIsr - isrCaus);
+      const ivaPay = Math.max(0, satRound(ivaTras - retIva - ivaAcred));
+      const ivaFavor = Math.max(0, (ivaTras - retIva - ivaAcred) < 0 ? Math.abs(ivaTras - retIva - ivaAcred) : 0);
+      const totalTax = isrPay + ivaPay;
+      const netFree = netRev - totExp - totalTax;
+      const taxPct = netRev > 0 ? Math.min(100, Math.round(totalTax / netRev * 100)) : 0;
+      const pendingTotal = pendingInc.reduce((a, i) => a + (Number(i.netCents) || 0), 0);
+
+      return { regime, paidInc, pendingInc, monthExp, subRev, ivaTras, retIsr, retIva, netRev, totExp, dedSub, ivaAcred, exemptNoCredit, isrBase, isrCaus, rateLabel, isrPay, isrFavor, ivaPay, ivaFavor, totalTax, netFree, taxPct, pendingTotal };
+    }
+
+    function persSum() {
+      const p = state.vault.period;
+      const nomina = Number(p.incomes?.[0]?.amount) || 0;
+      const otros = Number(p.incomes?.[1]?.amount) || 0;
+      const obs = p.obligations || [];
+      const expenses = obs.filter(o => o && o.cat !== "debt");
+      const debts = obs.filter(o => o && o.cat === "debt");
+      const expTot = expenses.reduce((a, o) => a + (Number(o.amount) || 0), 0);
+      const debtTot = debts.reduce((a, o) => a + (Number(o.amount) || 0), 0);
+      return { nomina, otros, totalInc: nomina + otros, expenses, debts, expTot, debtTot, totalOut: expTot + debtTot, free: nomina + otros - expTot - debtTot };
+    }
+
+    // ======= PARSER XML CFDI 4.0 REAL =======
+    function triggerXmlUpload() { const el = document.getElementById("xmlFileInput"); el.value = ""; el.click(); }
+    function handleXmlFiles(ev) { const f = Array.from(ev.target.files || []); if (f.length) parseXmlList(f); }
+    function handleDrop(ev) {
+      ev.preventDefault(); ev.currentTarget.classList.remove("drag");
+      const f = Array.from(ev.dataTransfer.files || []).filter(x => x.name.toLowerCase().endsWith(".xml"));
+      if (f.length) parseXmlList(f); else toast("Suelta archivos .xml CFDI 4.0");
+    }
+    async function parseXmlList(files) {
+      const b = state.vault.business;
+      const myRfc = (b.rfc || "").trim().toUpperCase();
+      let added = 0, skipped = 0, replaced = 0;
+      const dp = new DOMParser();
+
+      for (const f of files) {
+        try {
+          const doc = dp.parseFromString(await f.text(), "text/xml");
+          const comp = doc.getElementsByTagName("*")[0];
+          if (!comp) { skipped++; continue; }
+          const tipo = (comp.getAttribute("TipoDeComprobante") || "I").toUpperCase();
+          if (tipo === "T" || tipo === "N") { skipped++; continue; }
+          const nodes = Array.from(doc.getElementsByTagName("*"));
+          const tfd = nodes.find(n => n.localName === "TimbreFiscalDigital");
+          const uuid = (tfd?.getAttribute("UUID") || f.name).toUpperCase();
+          const fecha = (comp.getAttribute("Fecha") || TODAY_ISO).slice(0, 10);
+          const metodo = (comp.getAttribute("MetodoPago") || "PUE").toUpperCase();
+          const forma = (comp.getAttribute("FormaPago") || "03").trim();
+          const sub = Math.round((parseFloat(comp.getAttribute("SubTotal")) || 0) * 100);
+          const tot = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
+          const emisor = nodes.find(n => n.localName === "Emisor");
+          const receptor = nodes.find(n => n.localName === "Receptor");
+          const concepto = nodes.find(n => n.localName === "Concepto");
+          const emRfc = (emisor?.getAttribute("Rfc") || "").toUpperCase();
+          const recRfc = (receptor?.getAttribute("Rfc") || "").toUpperCase();
+
+          // Sustitución TipoRelacion="04"
+          const replaces = [];
+          nodes.filter(n => n.localName === "CfdiRelacionados" && n.getAttribute("TipoRelacion") === "04").forEach(rel => {
+            Array.from(rel.getElementsByTagName("*")).filter(c => c.localName === "CfdiRelacionado").forEach(u => {
+              const uv = (u.getAttribute("UUID") || "").toUpperCase();
+              if (uv) replaces.push(uv);
+            });
+          });
+
+          // Complemento de Pago REP 2.0
+          if (tipo === "P") {
+            const pagos = nodes.filter(n => n.localName === "Pago");
+            pagos.forEach(pg => {
+              const fechaPago = (pg.getAttribute("FechaPago") || fecha).slice(0, 10);
+              Array.from(pg.getElementsByTagName("*")).filter(n => n.localName === "DoctoRelacionado").forEach(dr => {
+                const idDoc = (dr.getAttribute("IdDocumento") || "").toUpperCase();
+                const impPagado = Math.round((parseFloat(dr.getAttribute("ImpPagado")) || 0) * 100);
+                if (!idDoc || impPagado <= 0) return;
+                const isSupplier = myRfc.length >= 12 && recRfc === myRfc && emRfc !== myRfc;
+                const targetArr = isSupplier ? b.expenses : b.incomeEntries;
+                const match = targetArr.find(x => (x.uuid || "").toUpperCase() === idDoc);
+                if (match) {
+                  if (!Array.isArray(match.repPayments)) match.repPayments = [];
+                  if (match.repPayments.some(x => (x.repUuid || "").toUpperCase() === uuid)) { skipped++; return; }
+                  match.repPayments.push({ repUuid: uuid, fechaPagoIso: fechaPago, impPagado });
+                  if (isSupplier) match.isPaid = true; else {
+                    const paidSum = match.repPayments.reduce((a, x) => a + (Number(x.impPagado) || 0), 0);
+                    if (paidSum >= (match.netCents || 0) - 100) match.status = "paid";
+                  }
+                  added++;
+                }
+              });
+            });
+            continue;
+          }
+
+          if (b.incomeEntries.some(i => (i.uuid || "").toUpperCase() === uuid) || b.expenses.some(e => (e.uuid || "").toUpperCase() === uuid)) {
+            skipped++; continue;
+          }
+          const impNode = nodes.find(n => n.localName === "Impuestos" && n.parentElement === comp);
+          const iva = Math.round((parseFloat(impNode?.getAttribute("TotalImpuestosTrasladados")) || Math.max(0, tot - sub)) * 100);
+          let retIsr = 0, retIva = 0;
+          nodes.filter(n => n.localName === "Retencion" && n.parentElement?.parentElement === impNode).forEach(r => {
+            const code = r.getAttribute("Impuesto");
+            const amt = Math.round((parseFloat(r.getAttribute("Importe")) || 0) * 100);
+            if (code === "001") retIsr += amt; else if (code === "002") retIva += amt;
+          });
+          const hasExento = nodes.some(n => n.localName === "Traslado" && (n.getAttribute("TipoFactor") || "").toLowerCase() === "exento");
+          const isExpense = myRfc.length >= 12 && recRfc === myRfc && emRfc !== myRfc;
+          const uso = (receptor?.getAttribute("UsoCFDI") || "G03").toUpperCase();
+
+          if (isExpense) {
+            const isS01 = uso === "S01";
+            const isFuel = /gasolina|magna|premium|di[eé]sel|combustible/i.test(concepto?.getAttribute("Descripcion") || "");
+            const nonDed = isS01 || (forma === "01" && (isFuel || (tot || sub + iva) > 200000));
+            const payload = {
+              label: (emisor?.getAttribute("Nombre") || f.name).slice(0, 42),
+              expenseGroup: uso === "G01" ? "proveedor" : (uso.startsWith("I") ? "inversion" : "operativo"),
+              amount: tot || (sub + iva), subtotalCents: sub, ivaCents: iva,
+              dateIso: fecha, dueDay: parseInt(fecha.slice(8,10),10) || 15,
+              paymentMethod: metodo, formaPago: forma, cfdiUse: uso, isFuel,
+              isDeductible: !nonDed,
+              nonDedReason: isS01 ? "S01 Sin efectos fiscales" : (nonDed ? "Efectivo no deducible (Art. 27-III LISR)" : ""),
+              isPaid: metodo !== "PPD", paidDateIso: metodo === "PPD" ? "" : fecha,
+              source: "xml", uuid
+            };
+            const repTarget = replaces.length ? b.expenses.find(e => replaces.includes((e.uuid || "").toUpperCase())) : null;
+            if (repTarget) { Object.assign(repTarget, payload, { repPayments: [] }); replaced++; }
+            else { b.expenses.unshift({ id: "bexp_" + Date.now() + Math.random().toString(36).slice(2,5), ...payload }); added++; }
+          } else {
+            const isPm = recRfc.length === 12 && recRfc !== "XAXX010101000" && recRfc !== "XEXX010101000";
+            const sign = tipo === "E" ? -1 : 1;
+            const ivaMode = iva > 0 ? "16" : (hasExento ? "exempt" : "0");
+            const payload = {
+              concept: (concepto?.getAttribute("Descripcion") || f.name).slice(0, 42),
+              clientName: (receptor?.getAttribute("Nombre") || "Público general").slice(0, 36),
+              clientRfc: recRfc, clientType: isPm ? "pm" : "pf",
+              cfdiTipo: tipo, paymentMethod: metodo, status: metodo === "PPD" ? "pending" : "paid",
+              ivaMode, issueDateIso: fecha, paidDateIso: metodo === "PPD" ? "" : fecha,
+              subtotalCents: sign * sub, ivaCents: sign * iva, retIsrCents: sign * retIsr, retIvaCents: sign * retIva,
+              baseIva16Cents: iva > 0 ? Math.abs(sub) : 0,
+              baseExentoCents: (iva === 0 && hasExento) ? Math.abs(sub) : 0,
+              netCents: sign * (tot || Math.max(0, sub + iva - retIsr - retIva)),
+              paidAmountCents: metodo === "PPD" ? 0 : sign * (tot || Math.max(0, sub + iva - retIsr - retIva)),
+              source: "xml", uuid
+            };
+            const repTarget = replaces.length ? b.incomeEntries.find(i => replaces.includes((i.uuid || "").toUpperCase())) : null;
+            if (repTarget) { Object.assign(repTarget, payload, { repPayments: [] }); replaced++; }
+            else { b.incomeEntries.unshift({ id: "bi_" + Date.now() + Math.random().toString(36).slice(2,5), ...payload }); added++; }
+          }
+        } catch { skipped++; }
+      }
+      schedulePush();
+      render();
+      toast(`✓ ${added} importados${replaced ? ` · ${replaced} sustituidos` : ""}${skipped ? ` · ${skipped} omitidos` : ""}`);
+    }
+
+    // ======= CSV =======
+    function dlCsv(name, headers, rows) {
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = "\uFEFF" + [headers.map(q).join(","), ...rows.map(r => r.map(q).join(","))].join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      a.download = name; a.click();
+      toast(`Descargado ${name}`);
+    }
+    function exportInc() {
+      const bs = bizSum();
+      dlCsv(`FlujoMX_Ingresos_${state.monthKey}.csv`, ["Fecha","Concepto","Cliente","Método","Estatus","Subtotal","IVA","Ret ISR","Ret IVA","Neto"],
+        bs.paidInc.concat(bs.pendingInc).map(i => [i.issueDateIso || i.paidDateIso, i.concept, i.clientName, i.paymentMethod, i.status, ((i.subtotalCents||0)/100).toFixed(2), ((i.ivaCents||0)/100).toFixed(2), ((i.retIsrCents||0)/100).toFixed(2), ((i.retIvaCents||0)/100).toFixed(2), ((i.netCents||0)/100).toFixed(2)]));
+    }
+    function exportExp() {
+      const bs = bizSum();
+      dlCsv(`FlujoMX_Gastos_${state.monthKey}.csv`, ["Fecha","Concepto","Grupo","FormaPago","Subtotal","IVA","Total","Deducible"],
+        bs.monthExp.map(e => [e.dateIso, e.label, e.expenseGroup || "operativo", e.formaPago || "", ((e.subtotalCents||0)/100).toFixed(2), ((e.ivaCents||0)/100).toFixed(2), ((e.amount||0)/100).toFixed(2), e.isDeductible ? "SI" : "NO"]));
+    }
+    function exportPers() {
+      const ps = persSum();
+      dlCsv(`FlujoMX_Personal_${state.monthKey}.csv`, ["Tipo","Concepto","Frecuencia/Modalidad","Monto","Próxima/Día"],
+        [...ps.expenses.map(p => ["Gasto", p.label, p.payFreq || "monthly", ((p.amount||0)/100).toFixed(2), nextRecurringDue(p)]),
+         ...ps.debts.map(d => ["Deuda", d.label, (d.tot||1)<=1 ? "1 sola exhibición" : `${d.curr||1}/${d.tot}`, ((d.amount||0)/100).toFixed(2), `Día ${d.dueDay||15}`])]);
+    }
+
+    // ======= VISTAS =======
+    function render() {
+      const titles = { home: "Inicio", incomes: "Facturas e Ingresos", expenses: "Gastos y Proveedores", fiscal: "Apartado SAT", personal: "Personal y Deudas", calendar: "Calendario", reports: "Reportes y Contador" };
+      document.getElementById("pageTitle").textContent = titles[state.view] || "FlujoMX";
+      document.getElementById("monthLabel").textContent = fmtMonth(state.monthKey);
+      document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
+      const bs = bizSum();
+      const bdg = document.getElementById("navPpdBadge");
+      bdg.textContent = bs.pendingInc.length;
+      bdg.classList.toggle("hidden", bs.pendingInc.length === 0);
+
+      const root = document.getElementById("viewRoot");
+      if (state.view === "home") root.innerHTML = viewHome(bs);
+      else if (state.view === "incomes") root.innerHTML = viewIncomes(bs);
+      else if (state.view === "expenses") root.innerHTML = viewExpenses(bs);
+      else if (state.view === "fiscal") root.innerHTML = viewFiscal(bs);
+      else if (state.view === "personal") root.innerHTML = viewPersonal();
+      else if (state.view === "calendar") root.innerHTML = viewCalendar();
+      else if (state.view === "reports") root.innerHTML = viewReports();
+    }
+
+    function viewHome(bs) {
+      const ps = persSum();
+      const movs = [
+        ...bs.paidInc.map(i => ({ kind: "inc", title: i.concept, sub: `${i.clientName || ""} · ${i.paymentMethod || "PUE"}`, date: i.paidDateIso || i.issueDateIso, amt: i.netCents || 0, badge: "Cobrado" })),
+        ...bs.pendingInc.map(i => ({ kind: "ppd", title: i.concept, sub: `${i.clientName || ""} · PPD por cobrar`, date: i.issueDateIso, amt: i.netCents || 0, badge: "Pendiente" })),
+        ...bs.monthExp.map(e => ({ kind: e.isDeductible ? "exp" : "bad", title: e.label, sub: `${e.expenseGroup || "operativo"} · ${e.isDeductible ? "Deducible" : "No deducible"}`, date: e.dateIso, amt: -(e.amount || 0), badge: "" }))
+      ].sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 7);
+
+      return `
+        <div class="hero-grid">
+          <div class="card">
+            <div class="hero-lbl">Libre real del negocio · ${fmtMonth(state.monthKey)}</div>
+            <div class="hero-amount num">${fmtHero(bs.netFree)}</div>
+            <div class="hero-meta">
+              <span>Cobrado <strong class="num" style="color:var(--text);">${fmt(bs.netRev)}</strong></span>
+              <span>·</span>
+              <span>Gastos <strong class="num" style="color:var(--text);">-${fmt(bs.totExp)}</strong></span>
+              <span>·</span>
+              <span>Por cobrar <strong class="num c-amber">${fmt(bs.pendingTotal)}</strong></span>
+            </div>
+            <div class="quick-row">
+              <button class="q-act primary" onclick="openIncomeModal()"><span class="q-ico">+</span>Factura</button>
+              <button class="q-act" onclick="triggerXmlUpload()"><span class="q-ico">↑</span>Subir XML</button>
+              <button class="q-act" onclick="openExpenseModal()"><span class="q-ico">−</span>Gasto</button>
+              <button class="q-act" onclick="exportInc()"><span class="q-ico">↓</span>Excel</button>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div class="hero-lbl">Apartado SAT · Día 17</div>
+                <span class="tag t-info">${esc(bs.rateLabel)}</span>
+              </div>
+              <div class="tax-big num">${fmt(bs.totalTax)}</div>
+              <div class="prog-track"><div class="prog-fill" style="width:${Math.max(4, bs.taxPct)}%;"></div></div>
+              <div class="split-line">
+                <span>ISR <strong class="num">${fmt(bs.isrPay)}</strong></span>
+                <span>IVA <strong class="num">${fmt(bs.ivaPay)}</strong></span>
+              </div>
+            </div>
+            <button class="btn btn-soft btn-sm" style="margin-top:16px;width:100%;" onclick="go('fiscal')">Ver desglose fiscal →</button>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-tight" style="cursor:pointer;" onclick="go('personal')">
+            <div class="mini-kpi-lbl">Personal (quincena)</div>
+            <div class="mini-kpi-val num ${ps.free>=0?'c-emerald':'c-rose'}">${fmt(ps.free)}</div>
+            <div class="mini-kpi-sub">Ingresos ${fmt(ps.totalInc)} · Salidas ${fmt(ps.totalOut)}</div>
+          </div>
+          <div class="card card-tight" style="cursor:pointer;" onclick="state.filterInc='pending';go('incomes')">
+            <div class="mini-kpi-lbl">Facturas PPD por cobrar</div>
+            <div class="mini-kpi-val num c-amber">${fmt(bs.pendingTotal)}</div>
+            <div class="mini-kpi-sub">${bs.pendingInc.length} pendiente(s) esperando REP</div>
+          </div>
+          <div class="card card-tight" style="cursor:pointer;" onclick="go('expenses')">
+            <div class="mini-kpi-lbl">IVA acreditable del mes</div>
+            <div class="mini-kpi-val num">${fmt(bs.ivaAcred)}</div>
+            <div class="mini-kpi-sub">${bs.monthExp.filter(e=>e.isDeductible).length} gasto(s) deducible(s)</div>
+          </div>
+        </div>
+
+        <div class="dropzone" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="handleDrop(event)" onclick="triggerXmlUpload()">
+          <div>
+            <div style="font-weight:700;font-size:13.5px;">Arrastra tus XML CFDI 4.0 aquí</div>
+            <div class="card-sub">Lectura 100% local · Soporta PUE, PPD, REP 2.0, Notas de Crédito, Sustitución 04 y omite Tipo T</div>
+          </div>
+          <button type="button" class="btn btn-sm" onclick="event.stopPropagation();triggerXmlUpload()">Elegir archivos</button>
+        </div>
+
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-head">
+              <div><h2 class="card-h">Movimientos recientes</h2><div class="card-sub">Negocio · ${fmtMonth(state.monthKey)}</div></div>
+              <button class="btn btn-soft btn-sm" onclick="go('incomes')">Ver todos</button>
+            </div>
+            <div class="feed">
+              ${movs.length === 0 ? `<div class="card-sub" style="padding:18px 0;text-align:center;">Sin movimientos en ${fmtMonth(state.monthKey)}. Sube un XML o registra una factura.</div>` : movs.map(m => `
+                <div class="feed-row">
+                  <div class="feed-ava ${m.kind==='inc'?'ava-inc':(m.kind==='ppd'?'ava-ppd':(m.kind==='bad'?'ava-bad':'ava-exp'))}">${initials(m.title)}</div>
+                  <div class="feed-main">
+                    <div class="feed-title">${esc(m.title)}</div>
+                    <div class="feed-meta">${esc(m.sub)} · ${fmtDate(m.date)}</div>
+                  </div>
+                  <div class="feed-right">
+                    <div class="feed-amt num ${m.amt>=0 ? (m.kind==='ppd'?'c-amber':'c-emerald') : ''}">${m.amt>=0?'+':''}${fmt(m.amt)}</div>
+                    ${m.badge ? `<div class="feed-meta">${m.badge}</div>` : ""}
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card-head" style="margin-bottom:0;">
+              <div><h2 class="card-h">Próximos compromisos</h2><div class="card-sub">Sincronizado con tu app</div></div>
+            </div>
+            <div class="feed">
+              <div class="feed-row">
+                <div class="feed-ava ava-ppd">17</div>
+                <div class="feed-main"><div class="feed-title">Declaración mensual SAT</div><div class="feed-meta">Vence el día 17 del siguiente mes</div></div>
+                <div class="feed-right"><div class="feed-amt num">${fmt(bs.totalTax)}</div></div>
+              </div>
+              ${ps.debts.slice(0, 2).map(d => `
+                <div class="feed-row">
+                  <div class="feed-ava ava-bad">${initials(d.label)}</div>
+                  <div class="feed-main"><div class="feed-title">${esc(d.label)}</div><div class="feed-meta">${(d.tot||1)<=1 ? "1 sola exhibición" : `Pago ${d.curr||1}/${d.tot}`} · Día ${d.dueDay||15}</div></div>
+                  <div class="feed-right"><div class="feed-amt num">${fmt(d.amount||0)}</div></div>
+                </div>
+              `).join("")}
+            </div>
+            <div class="acct-card" style="margin-top:auto;">
+              <div>
+                <div style="font-weight:700;font-size:13px;">Acceso para tu Contador</div>
+                <div class="card-sub">Próximamente en Plan Pro · Solo lectura</div>
+              </div>
+              <button class="btn btn-sm" onclick="toast('Función prevista para Plan Pro')">Invitar</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewIncomes() {
+      const all = state.vault.business.incomeEntries || [];
+      let list = all.filter(i => state.filterInc === "pending" ? i.status === "pending" : (state.filterInc === "month" ? getMk(i.paidDateIso || i.issueDateIso) === state.monthKey : true));
+      if (state.searchInc.trim()) {
+        const q = state.searchInc.toLowerCase();
+        list = list.filter(i => `${i.concept} ${i.clientName} ${i.uuid}`.toLowerCase().includes(q));
+      }
+      return `
+        <div class="card">
+          <div class="toolbar">
+            <input class="search" placeholder="Buscar factura, cliente o UUID..." value="${esc(state.searchInc)}" oninput="state.searchInc=this.value;render()" />
+            <div class="chips">
+              ${[["all","Todas"],["month","Este mes"],["pending","PPD por cobrar"]].map(([k,l]) => `<button class="chip ${state.filterInc===k?'active':''}" onclick="state.filterInc='${k}';render()">${l}</button>`).join("")}
+              <button class="btn btn-sm" onclick="exportInc()">↓ CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Concepto</th><th>Estatus</th><th>IVA</th><th class="r">Subtotal</th><th class="r">Retenciones</th><th class="r">Neto</th><th class="r"></th></tr></thead>
+              <tbody>
+                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Sin facturas en este filtro.</td></tr>` : list.map(i => `
+                  <tr>
+                    <td class="num">${fmtDate(i.issueDateIso || i.paidDateIso)}</td>
+                    <td><strong>${esc(i.concept)}</strong><div class="sub-line">${esc(i.clientName || "Público")} · ${(i.clientType || "pf").toUpperCase()}</div></td>
+                    <td><span class="tag ${i.status==='pending'?'t-warn':'t-ok'}">${i.paymentMethod || "PUE"} · ${i.status==='pending'?'Por cobrar':'Cobrada'}</span></td>
+                    <td><span class="tag t-mut">${i.ivaMode==='exempt'?'Exento':(i.ivaMode==='0'?'0%':'16%')}</span></td>
+                    <td class="r num">${fmt(i.subtotalCents || 0)}</td>
+                    <td class="r num" style="color:var(--muted);">-${fmt((i.retIsrCents||0) + (i.retIvaCents||0))}</td>
+                    <td class="r num"><strong>${fmt(i.netCents || 0)}</strong></td>
+                    <td class="r">${i.status==='pending' ? `<button class="btn btn-emerald btn-sm" onclick="markPaid('${i.id}')">Cobrar</button>` : `<button class="btn btn-rose btn-sm" onclick="delInc('${i.id}')">Borrar</button>`}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewExpenses(bs) {
+      let list = bs.monthExp;
+      if (state.filterExp !== "all") list = list.filter(e => state.filterExp === "nonded" ? !e.isDeductible : (e.expenseGroup || "operativo") === state.filterExp);
+      if (state.searchExp.trim()) list = list.filter(e => (e.label || "").toLowerCase().includes(state.searchExp.toLowerCase()));
+      return `
+        <div class="card">
+          <div class="card-head">
+            <div><h2 class="card-h">Gastos · ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Total <strong class="num">${fmt(bs.totExp)}</strong> · IVA acreditable <strong class="num">${fmt(bs.ivaAcred)}</strong></div></div>
+            <div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="exportExp()">↓ CSV</button><button class="btn btn-dark btn-sm" onclick="openExpenseModal()">+ Gasto</button></div>
+          </div>
+          <div class="toolbar">
+            <input class="search" placeholder="Buscar proveedor..." value="${esc(state.searchExp)}" oninput="state.searchExp=this.value;render()" />
+            <div class="chips">
+              ${[["all","Todos"],["operativo","Operativo"],["proveedor","Proveedor"],["inversion","Inversión"],["nonded","No deducibles"]].map(([k,l]) => `<button class="chip ${state.filterExp===k?'active':''}" onclick="state.filterExp='${k}';render()">${l}</button>`).join("")}
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Proveedor / Concepto</th><th>Grupo</th><th>Deducible</th><th class="r">Subtotal</th><th class="r">IVA</th><th class="r">Total</th><th class="r"></th></tr></thead>
+              <tbody>
+                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Sin gastos este mes.</td></tr>` : list.map(e => `
+                  <tr>
+                    <td class="num">${fmtDate(e.dateIso)}</td>
+                    <td><strong>${esc(e.label)}</strong><div class="sub-line">FormaPago ${e.formaPago || "—"} · ${e.paymentMethod || "PUE"}</div></td>
+                    <td><span class="tag t-mut">${e.expenseGroup || "operativo"}</span></td>
+                    <td>${e.isDeductible ? `<span class="tag t-ok">Sí</span>` : `<span class="tag t-bad">No</span><div class="sub-line">${esc(e.nonDedReason || "")}</div>`}</td>
+                    <td class="r num">${fmt(e.subtotalCents || 0)}</td>
+                    <td class="r num">${fmt(e.ivaCents || 0)}</td>
+                    <td class="r num"><strong>${fmt(e.amount || 0)}</strong></td>
+                    <td class="r"><button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewFiscal(bs) {
+      return `
+        <div class="grid-3">
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Régimen fiscal</div>
+            <select class="inp" style="margin-top:8px;" onchange="state.vault.business.regime=this.value;schedulePush();render()">
+              <option value="resico_pf" ${bs.regime==='resico_pf'?'selected':''}>RESICO PF (626)</option>
+              <option value="act_empresarial" ${bs.regime==='act_empresarial'?'selected':''}>Actividad Empresarial (612)</option>
+              <option value="arrendamiento" ${bs.regime==='arrendamiento'?'selected':''}>Arrendamiento (606)</option>
+              <option value="plataformas" ${bs.regime==='plataformas'?'selected':''}>Plataformas Digitales (625)</option>
+            </select>
+            <div class="mini-kpi-sub">${esc(bs.rateLabel)}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">ISR a pagar (Día 17)</div>
+            <div class="mini-kpi-val num">${fmt(bs.isrPay)}</div>
+            <div class="mini-kpi-sub">Causado ${fmt(bs.isrCaus)} − Ret. ${fmt(bs.retIsr)}${bs.isrFavor>0?` · Favor ${fmt(bs.isrFavor)}`:''}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">IVA a pagar (Día 17)</div>
+            <div class="mini-kpi-val num">${fmt(bs.ivaPay)}</div>
+            <div class="mini-kpi-sub">Cobrado ${fmt(bs.ivaTras)} − Ret. ${fmt(bs.retIva)} − Acred. ${fmt(bs.ivaAcred)}</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h2 class="card-h">Papel de trabajo · ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Redondeo oficial Art. 20 CFF${bs.exemptNoCredit ? " · Art. 5-V LIVA (100% Exento)" : ""}</div></div>
+            <button class="btn btn-dark btn-sm" onclick="exportInc();exportExp()">↓ Descargar Excel / CSV</button>
+          </div>
+          <div class="grid-2" style="font-size:13.5px;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Base gravable ISR</span><strong class="num">${fmt(bs.isrBase)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">ISR causado</span><strong class="num">${fmt(bs.isrCaus)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Retención ISR</span><strong class="num c-emerald">-${fmt(bs.retIsr)}</strong></div>
+              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;"><strong>Total ISR a pagar</strong><strong class="num">${fmt(bs.isrPay)}</strong></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">IVA trasladado cobrado</span><strong class="num">${fmt(bs.ivaTras)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Retención IVA (2/3 PM)</span><strong class="num c-emerald">-${fmt(bs.retIva)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) IVA acreditable</span><strong class="num c-emerald">-${fmt(bs.ivaAcred)}</strong></div>
+              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;"><strong>Total IVA a pagar</strong><strong class="num">${fmt(bs.ivaPay)}</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="disclaimer">
+          <strong>Aviso importante:</strong> FlujoMX es una herramienta independiente de finanzas personales y estimación fiscal con fines informativos. <strong>NO representa a ninguna entidad gubernamental</strong> ni sustituye asesoría contable profesional. Verifica tus cifras en fuentes oficiales:
+          <div class="disc-links">
+            <a href="https://www.sat.gob.mx/" target="_blank" rel="noopener">SAT ↗</a>
+            <a href="https://www.diputados.gob.mx/LeyesBiblio/index.htm" target="_blank" rel="noopener">Leyes Federales ↗</a>
+            <a href="https://www.inegi.org.mx/temas/uma/" target="_blank" rel="noopener">UMA INEGI ↗</a>
+            <a href="https://www.gob.mx/conasami" target="_blank" rel="noopener">CONASAMI ↗</a>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewPersonal() {
+      const ps = persSum();
+      return `
+        <div class="grid-3">
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Nómina (base)</div>
+            <div class="mini-kpi-val num">${fmt(ps.nomina)}</div>
+            <button class="btn btn-soft btn-sm" style="margin-top:8px;" onclick="editSalary()">Editar nómina</button>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Gastos y deudas</div>
+            <div class="mini-kpi-val num">${fmt(ps.totalOut)}</div>
+            <div class="mini-kpi-sub">Gastos ${fmt(ps.expTot)} · Deudas ${fmt(ps.debtTot)}</div>
+          </div>
+          <div class="card card-tight">
+            <div class="mini-kpi-lbl">Disponible libre</div>
+            <div class="mini-kpi-val num ${ps.free>=0?'c-emerald':'c-rose'}">${fmt(ps.free)}</div>
+            <div class="mini-kpi-sub">${ps.free >= 0 ? "Dentro de presupuesto" : "Ajusta apartados o pagos"}</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div><h2 class="card-h">Gastos recurrentes</h2><div class="card-sub">Próxima fecha automática + historial del 1.er pago</div></div>
+            </div>
+            <div class="feed">
+              ${ps.expenses.length === 0 ? `<div class="card-sub" style="padding:14px 0;">Sin gastos registrados.</div>` : ps.expenses.map(p => `
+                <div class="feed-row">
+                  <div class="feed-ava ava-exp">${initials(p.label)}</div>
+                  <div class="feed-main">
+                    <div class="feed-title">${esc(p.label)}</div>
+                    <div class="feed-meta">${p.payFreq || "monthly"}${p.firstDueDateIso ? ` · 1.er pago: ${fmtDate(p.firstDueDateIso)}` : ""}</div>
+                  </div>
+                  <div class="feed-right"><div class="feed-amt num">${fmt(p.amount || 0)}</div><div class="feed-meta">${fmtDate(nextRecurringDue(p))}</div></div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div><h2 class="card-h">Deudas y TDC</h2><div class="card-sub">Incluye <strong>1 sola exhibición | A pagos</strong></div></div>
+              <button class="btn btn-dark btn-sm" onclick="openDebtModal()">+ Deuda</button>
+            </div>
+            <div class="feed">
+              ${ps.debts.length === 0 ? `<div class="card-sub" style="padding:14px 0;">Sin deudas registradas.</div>` : ps.debts.map(d => `
+                <div class="feed-row">
+                  <div class="feed-ava ${d.debtType==='empresa'?'ava-inc':'ava-bad'}">${d.debtType==='empresa'?'PN':initials(d.label)}</div>
+                  <div class="feed-main">
+                    <div class="feed-title">${esc(d.label)}</div>
+                    <div class="feed-meta">${d.cutDay ? `Corte ${d.cutDay} · ` : ''}Día ${d.dueDay || 15} · ${(d.tot||1)<=1 ? '1 sola exhibición' : `Pago ${d.curr||1}/${d.tot}`}</div>
+                  </div>
+                  <div class="feed-right"><div class="feed-amt num">${fmt(d.amount || 0)}</div></div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewCalendar() {
+      const [y, m] = state.monthKey.split("-").map(Number);
+      const dim = new Date(y, m, 0).getDate();
+      const off = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+      const ps = persSum();
+      const cells = [];
+      for (let i = 0; i < off; i++) cells.push(`<div class="cal-cell empty"></div>`);
+      for (let d = 1; d <= dim; d++) {
+        const evs = [];
+        if (d === 15 || d === dim) evs.push(`<div class="cal-ev t-ok">Nómina</div>`);
+        if (d === 17) evs.push(`<div class="cal-ev t-warn">SAT Día 17</div>`);
+        ps.debts.forEach(db => {
+          if (db.cutDay === d) evs.push(`<div class="cal-ev t-info">Corte ${esc(db.label)}</div>`);
+          if (Math.min(dim, db.dueDay || 15) === d) evs.push(`<div class="cal-ev t-bad">${esc(db.label)}</div>`);
+        });
+        const isToday = y === NOW.getFullYear() && (m - 1) === NOW.getMonth() && d === NOW.getDate();
+        cells.push(`<div class="cal-cell ${isToday?'today':''}"><div class="cal-d num">${d}</div>${evs.join("")}</div>`);
+      }
+      return `
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-h">${MONTHS_ES[m - 1]} ${y}</h2>
+            <div class="chips"><span class="tag t-ok">Nómina</span><span class="tag t-warn">SAT 17</span><span class="tag t-info">Corte TDC</span><span class="tag t-bad">Pago</span></div>
+          </div>
+          <div class="cal-grid">
+            ${["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(w => `<div class="cal-dow">${w}</div>`).join("")}
+            ${cells.join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewReports() {
+      return `
+        <div class="grid-3">
+          <div class="card"><h3 class="card-h">Ingresos (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">PUE, PPD, retenciones ISR/IVA y neto listo para Excel.</p><button class="btn btn-dark" style="width:100%;" onclick="exportInc()">↓ Descargar</button></div>
+          <div class="card"><h3 class="card-h">Gastos (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Clasificados por grupo y estatus de deducibilidad SAT.</p><button class="btn btn-dark" style="width:100%;" onclick="exportExp()">↓ Descargar</button></div>
+          <div class="card"><h3 class="card-h">Personal y Deudas (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Gastos recurrentes y deudas en 1 sola exhibición o a pagos.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPers()">↓ Descargar</button></div>
+        </div>
+        <div class="card acct-card">
+          <div><h3 class="card-h">Rol de Contador</h3><p class="card-sub" style="margin-top:4px;">Próximamente en Plan Pro: comparte acceso de solo lectura con tu contador para que descargue reportes y XML sin pedírtelos por WhatsApp.</p></div>
+          <button class="btn btn-dark btn-sm" onclick="toast('Próximamente en FlujoMX Pro')">Próximamente</button>
+        </div>
+      `;
+    }
+
+    // ======= MODALES =======
+    function openModal(html) { document.getElementById("modalBody").innerHTML = html; document.getElementById("modalBg").classList.add("open"); }
+    function closeModal() { document.getElementById("modalBg").classList.remove("open"); }
+
+    function openIncomeModal() {
+      openModal(`
+        <h3>Nuevo ingreso</h3>
+        <div class="field"><label>Concepto</label><input id="mi_c" class="inp" placeholder="Ej. Diseño / Honorarios / Renta" /></div>
+        <div class="row2">
+          <div class="field"><label>Cliente</label><input id="mi_cl" class="inp" placeholder="Público en general" /></div>
+          <div class="field"><label>Tipo</label><select id="mi_ct" class="inp"><option value="pf">Persona Física</option><option value="pm">Empresa (PM)</option></select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Subtotal ($ MXN)</label><input id="mi_sub" class="inp num" placeholder="5,000.00" /></div>
+          <div class="field"><label>IVA</label><select id="mi_iva" class="inp"><option value="16">+ IVA 16%</option><option value="0">Tasa 0%</option><option value="exempt">Exento</option></select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Estatus</label><select id="mi_m" class="inp"><option value="PUE">PUE · Cobrada</option><option value="PPD">PPD · Por cobrar</option></select></div>
+          <div class="field"><label>Fecha</label><input id="mi_d" class="inp num" value="${TODAY_ISO}" /></div>
+        </div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveInc()">Guardar</button></div>
+      `);
+    }
+    function saveInc() {
+      const sub = toCents(document.getElementById("mi_sub").value);
+      if (sub <= 0) return toast("Escribe un monto mayor a $0");
+      const ivaMode = document.getElementById("mi_iva").value;
+      const ctype = document.getElementById("mi_ct").value;
+      const m = document.getElementById("mi_m").value;
+      const reg = state.vault.business.regime || "resico_pf";
+      const iva = ivaMode === "16" ? Math.round(sub * 0.16) : 0;
+      const retIsr = ctype === "pm" && reg === "resico_pf" ? Math.round(sub * 0.0125) : 0;
+      const retIva = ctype === "pm" && iva > 0 ? Math.round(sub * 0.16 * 2 / 3) : 0;
+      const net = Math.max(0, sub + iva - retIsr - retIva);
+      const d = document.getElementById("mi_d").value.trim() || TODAY_ISO;
+      state.vault.business.incomeEntries.unshift({
+        id: "bi_w_" + Date.now(), concept: document.getElementById("mi_c").value.trim() || "Servicio / Venta",
+        clientName: document.getElementById("mi_cl").value.trim() || "Público general", clientType: ctype,
+        paymentMethod: m, status: m === "PPD" ? "pending" : "paid", ivaMode, amountInputMode: "plus_iva",
+        inputAmountCents: sub, subtotalCents: sub, ivaCents: iva, retIsrCents: retIsr, retIvaCents: retIva, netCents: net,
+        baseIva16Cents: ivaMode === "16" ? sub : 0, baseIva0Cents: ivaMode === "0" ? sub : 0, baseExentoCents: ivaMode === "exempt" ? sub : 0,
+        issueDateIso: d, paidDateIso: m === "PPD" ? "" : d, paidAmountCents: m === "PPD" ? 0 : net, source: "manual"
+      });
+      closeModal(); schedulePush(); render(); toast("✓ Ingreso guardado");
+    }
+    function markPaid(id) {
+      const x = (state.vault.business.incomeEntries || []).find(i => i.id === id);
+      if (x) { x.status = "paid"; x.paidDateIso = TODAY_ISO; x.paidAmountCents = x.netCents; schedulePush(); render(); toast("✓ Marcado como cobrado"); }
+    }
+    function delInc(id) {
+      state.vault.business.incomeEntries = (state.vault.business.incomeEntries || []).filter(i => i.id !== id);
+      schedulePush(); render(); toast("Factura eliminada");
+    }
+
+    function openExpenseModal() {
+      openModal(`
+        <h3>Nuevo gasto</h3>
+        <div class="field"><label>Proveedor / Concepto</label><input id="me_l" class="inp" placeholder="Ej. Internet / Papelería" /></div>
+        <div class="row2">
+          <div class="field"><label>Total c/IVA ($ MXN)</label><input id="me_a" class="inp num" placeholder="1,160.00" /></div>
+          <div class="field"><label>Grupo</label><select id="me_g" class="inp"><option value="operativo">Operativo</option><option value="proveedor">Proveedor</option><option value="inversion">Inversión</option></select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Forma de pago</label><select id="me_fp" class="inp"><option value="03">Transferencia (03)</option><option value="04">Tarjeta (04)</option><option value="01">Efectivo (01)</option></select></div>
+          <div class="field"><label>Fecha</label><input id="me_d" class="inp num" value="${TODAY_ISO}" /></div>
+        </div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveExp()">Guardar</button></div>
+      `);
+    }
+    function saveExp() {
+      const amt = toCents(document.getElementById("me_a").value);
+      if (amt <= 0) return toast("Escribe un monto mayor a $0");
+      const fp = document.getElementById("me_fp").value;
+      const nonDed = fp === "01" && amt > 200000;
+      const sub = Math.round(amt / 1.16);
+      const d = document.getElementById("me_d").value.trim() || TODAY_ISO;
+      state.vault.business.expenses.unshift({
+        id: "bexp_w_" + Date.now(), dateIso: d, dueDay: parseInt(d.slice(8,10),10) || 15,
+        label: document.getElementById("me_l").value.trim() || "Gasto",
+        expenseGroup: document.getElementById("me_g").value, formaPago: fp, paymentMethod: "PUE",
+        subtotalCents: sub, ivaCents: amt - sub, amount: amt, isDeductible: !nonDed,
+        nonDedReason: nonDed ? "Efectivo > $2,000 (Art. 27-III)" : "", isPaid: true, paidDateIso: d, source: "manual"
+      });
+      closeModal(); schedulePush(); render(); toast("✓ Gasto guardado");
+    }
+    function delExp(id) {
+      state.vault.business.expenses = (state.vault.business.expenses || []).filter(e => e.id !== id);
+      schedulePush(); render(); toast("Gasto eliminado");
+    }
+
+    function openDebtModal() {
+      window._dm = "single";
+      openModal(`
+        <h3>Nueva deuda</h3>
+        <div class="field"><label>Tipo</label><select id="md_t" class="inp"><option value="empresa">Préstamo de nómina</option><option value="tdc">Tarjeta de crédito</option><option value="loan">Préstamo personal</option><option value="departamental">Tienda departamental</option></select></div>
+        <div class="field"><label>Nombre</label><input id="md_l" class="inp" placeholder="Ej. Préstamo nómina" /></div>
+        <div class="field"><label>Modalidad de pago</label>
+          <div class="seg" style="grid-template-columns:1fr 1fr;">
+            <button type="button" id="dm_s" class="active" onclick="setDm('single')">1 sola exhibición</button>
+            <button type="button" id="dm_i" onclick="setDm('installments')">A pagos</button>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>Monto ($ MXN)</label><input id="md_a" class="inp num" placeholder="2,405.00" /></div>
+          <div class="field"><label>Día límite</label><input id="md_d" type="number" min="1" max="31" class="inp num" value="31" /></div>
+        </div>
+        <div class="row2 hidden" id="dm_row">
+          <div class="field"><label>Pago actual #</label><input id="md_c" type="number" min="1" class="inp num" value="1" /></div>
+          <div class="field"><label>Total pagos</label><input id="md_tot" type="number" min="2" class="inp num" value="6" /></div>
+        </div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveDebt()">Guardar</button></div>
+      `);
+    }
+    function setDm(m) {
+      window._dm = m;
+      document.getElementById("dm_s").className = m === "single" ? "active" : "";
+      document.getElementById("dm_i").className = m === "installments" ? "active" : "";
+      document.getElementById("dm_row").classList.toggle("hidden", m === "single");
+    }
+    function saveDebt() {
+      const amt = toCents(document.getElementById("md_a").value);
+      if (amt <= 0) return toast("Escribe un monto mayor a $0");
+      const mode = window._dm || "single";
+      const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById("md_d").value) || 15));
+      const [y, m] = state.monthKey.split("-").map(Number);
+      const last = new Date(y, m, 0).getDate();
+      const dueIso = `${y}-${String(m).padStart(2,"0")}-${String(Math.min(last, dueDay)).padStart(2,"0")}`;
+      const tot = mode === "single" ? 1 : Math.max(2, parseInt(document.getElementById("md_tot").value) || 2);
+      const curr = mode === "single" ? 1 : Math.max(1, Math.min(tot, parseInt(document.getElementById("md_c").value) || 1));
+      state.vault.period.obligations.push({
+        id: "ob_" + Date.now(), label: document.getElementById("md_l").value.trim() || "Deuda",
+        group: "deudas", cat: "debt", debtType: document.getElementById("md_t").value, payFreq: "monthly",
+        amount: amt, baseAmount: amt, totalDebt: amt * tot, dueDay, dueDateIso: dueIso,
+        curr, tot, isPaid: false, prov: 0, paidDatesIso: []
+      });
+      closeModal(); schedulePush(); render(); toast("✓ Deuda guardada");
+    }
+
+    function editSalary() {
+      const cur = (Number(state.vault.period.incomes?.[0]?.amount) || 0) / 100;
+      openModal(`
+        <h3>Editar nómina base</h3>
+        <div class="field"><label>Ingreso neto ($ MXN)</label><input id="ms_v" class="inp num" value="${cur.toFixed(2)}" /></div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="const v=Math.max(0,toCents(document.getElementById('ms_v').value));state.vault.period.incomes[0].amount=v;state.vault.fixedSalaryBaseCents=v;if(!state.vault.personalSalaryByMonth)state.vault.personalSalaryByMonth={};state.vault.personalSalaryByMonth[state.monthKey]=v;closeModal();schedulePush();render();toast('✓ Nómina actualizada')">Guardar</button></div>
+      `);
+    }
+
+    function openAuthModal() {
+      openModal(`
+        <h3>Enlazar con tu app FlujoMX</h3>
+        <p class="card-sub" style="margin:6px 0 0;">Inicia sesión con el mismo correo y contraseña de tu app Android para sincronizar tu bóveda de Supabase en tiempo real.</p>
+        <div class="field"><label>Correo electrónico</label><input id="au_e" type="email" class="inp" placeholder="tu@correo.com" /></div>
+        <div class="field"><label>Contraseña</label><input id="au_p" type="password" class="inp" placeholder="••••••••" /></div>
+        <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cerrar</button><button class="btn btn-dark" onclick="loginSb()">Entrar y sincronizar</button></div>
+      `);
+    }
+    async function loginSb() {
+      const email = document.getElementById("au_e").value.trim();
+      const password = document.getElementById("au_p").value;
+      if (!email || !password) return toast("Escribe correo y contraseña");
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+          method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.access_token) {
+          toast(data.error_description || "Correo o contraseña incorrectos");
+          return;
+        }
+        saveWebSession({
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || "",
+          expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+          user: data.user
+        });
+        closeModal();
+        await pullVault(false);
+      } catch {
+        toast("No se pudo conectar con Supabase");
+      }
+    }
+
+    // ======= INIT =======
+    try {
+      if (localStorage.getItem("flujomx_web_dark") === "1") {
+        state.dark = true; document.body.classList.add("dark");
+        document.getElementById("themeToggleBtn").textContent = "☀️ Modo claro";
+      }
+    } catch {}
+    const savedSess = loadWebSession();
+    if (savedSess) {
+      state.session = savedSess;
+      updateAccountUi();
+      pullVault(true);
+    } else {
+      updateAccountUi();
+    }
+    render();
+  </script>
+</body>
+</html>
