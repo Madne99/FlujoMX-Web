@@ -1045,13 +1045,82 @@
       return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Anexo 8 (${(b.pct * 100).toFixed(2)}%)` };
     }
 
-    function bizSum(mk = state.monthKey) {
-      const b = state.vault.business;
-      const regime = b.regime || "resico_pf";
+    function getMonthAcuse(mk) {
+      const hist = state.vault.business?.acuseHistory || [];
+      return hist.find(a => a && a.monthKey === mk) || null;
+    }
+
+    function computeIvaCarryBefore(targetMk) {
+      const b = state.vault.business || {};
+      const initMk = b.ivaCarryInitMonth || "";
+      const initCents = Number(b.ivaCarryInitCents) || 0;
+      const monthSet = new Set();
+      (b.incomeEntries || []).forEach(e => {
+        if (!e) return;
+        if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
+          e.repPayments.forEach(rp => {
+            const m = getMk(rp.fechaPagoIso);
+            if (m && m < targetMk) monthSet.add(m);
+          });
+        } else if (e.status !== "pending") {
+          const m = getMk(e.paidDateIso || e.issueDateIso);
+          if (m && m < targetMk) monthSet.add(m);
+        }
+      });
+      (b.expenses || []).forEach(e => {
+        if (!e) return;
+        if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
+          e.repPayments.forEach(rp => {
+            const m = getMk(rp.fechaPagoIso);
+            if (m && m < targetMk) monthSet.add(m);
+          });
+        } else {
+          const ref = (e.paymentMethod === "PPD" && e.isPaid && e.paidDateIso) ? e.paidDateIso : e.dateIso;
+          const m = getMk(ref);
+          if (m && m < targetMk) monthSet.add(m);
+        }
+      });
+      (b.acuseHistory || []).forEach(a => {
+        if (a && a.monthKey && a.monthKey < targetMk) monthSet.add(a.monthKey);
+      });
+      const months = Array.from(monthSet).filter(m => !initMk || m >= initMk).sort();
+      let carry = (initMk && initMk < targetMk) ? initCents : 0;
+      months.forEach(m => {
+        const ac = getMonthAcuse(m);
+        if (ac) {
+          carry = ac.type === "favor" ? (Number(ac.amountCents) || 0) : 0;
+          return;
+        }
+        const s = _bizMonthRaw(m);
+        const netRaw = s.ivaTras - s.retIva - s.ivaAcred - carry;
+        carry = netRaw < 0 ? Math.abs(netRaw) : 0;
+      });
+      return carry;
+    }
+
+    function _bizMonthRaw(mk) {
+      const b = state.vault.business || {};
       const allInc = b.incomeEntries || [];
       const paidInc = [];
       const pendingInc = [];
-      let subRev = 0, ivaTras = 0, retIsr = 0, retIva = 0, netRev = 0, baseExento = 0, baseGrav = 0;
+      let subRev = 0, ivaTras = 0, retIsr = 0, retIva = 0, netRev = 0;
+      let baseExentoCents = 0, baseIva0Cents = 0, baseIva8Cents = 0, baseIva16Cents = 0, baseGrav = 0;
+
+      const addBases = (e, ps, pi) => {
+        const mode = String(e.ivaMode || "").toLowerCase();
+        if (mode === "exempt" || (e.baseExentoCents > 0 && pi === 0)) {
+          baseExentoCents += ps;
+        } else if (mode === "0" || (e.baseIva0Cents > 0 && pi === 0)) {
+          baseIva0Cents += ps;
+          baseGrav += ps;
+        } else if (mode === "8" || (e.baseIva8Cents > 0 && !(e.baseIva16Cents > 0))) {
+          baseIva8Cents += ps;
+          baseGrav += ps;
+        } else {
+          baseIva16Cents += ps;
+          baseGrav += ps;
+        }
+      };
 
       allInc.forEach(e => {
         if (!e) return;
@@ -1070,7 +1139,7 @@
             const ps = Math.round(eSub * ratio), pi = Math.round(eIva * ratio), pri = Math.round(eRIsr * ratio), prv = Math.round(eRIva * ratio), pn = Math.round(eNet * ratio);
             paidInc.push({ ...e, paidDateIso: rp.fechaPagoIso, subtotalCents: ps, ivaCents: pi, retIsrCents: pri, retIvaCents: prv, netCents: pn });
             subRev += ps; ivaTras += pi; retIsr += pri; retIva += prv; netRev += pn;
-            if (e.ivaMode === "exempt" || (e.baseExentoCents > 0 && eIva === 0)) baseExento += ps; else baseGrav += ps;
+            addBases(e, ps, pi);
           });
           return;
         }
@@ -1078,15 +1147,21 @@
         if (getMk(e.paidDateIso || e.issueDateIso) === mk) {
           paidInc.push(e);
           subRev += eSub; ivaTras += eIva; retIsr += eRIsr; retIva += eRIva; netRev += eNet;
-          if (e.ivaMode === "exempt" || (e.baseExentoCents > 0 && eIva === 0)) baseExento += eSub; else baseGrav += eSub;
+          addBases(e, eSub, eIva);
         }
       });
 
       const monthExp = [];
+      const dedExpenses = [];
+      const ppdPendingExpenses = [];
+      const nonDedExpenses = [];
       let totExp = 0, dedSub = 0, ivaAcred = 0;
+      let opExpensesTotal = 0, provExpensesTotal = 0, invExpensesTotal = 0;
+
       (b.expenses || []).forEach(e => {
         if (!e) return;
-        let ea = 0, es = 0, ei = 0, canCredit = false;
+        let ea = 0, es = 0, ei = 0, canCredit = false, isPpdPend = false;
+        let effItem = e;
         if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
           const mReps = e.repPayments.filter(r => getMk(r.fechaPagoIso) === mk);
           if (!mReps.length) return;
@@ -1097,7 +1172,8 @@
             ea += ra; es += rs; ei += ri;
           });
           canCredit = Boolean(e.isDeductible);
-          monthExp.push({ ...e, amount: ea, subtotalCents: es, ivaCents: ei, isPaid: true });
+          effItem = { ...e, amount: ea, subtotalCents: es, ivaCents: ei, isPaid: true };
+          monthExp.push(effItem);
         } else {
           const refIso = (e.paymentMethod === "PPD" && e.isPaid && e.paidDateIso) ? e.paidDateIso : e.dateIso;
           if (getMk(refIso) !== mk) return;
@@ -1105,22 +1181,42 @@
           ea = Number(e.amount) || 0;
           es = typeof e.subtotalCents === "number" ? e.subtotalCents : Math.round(ea / 1.16);
           ei = typeof e.ivaCents === "number" ? e.ivaCents : Math.max(0, ea - es);
-          canCredit = Boolean(e.isDeductible) && !(e.paymentMethod === "PPD" && !e.isPaid);
+          isPpdPend = e.paymentMethod === "PPD" && !e.isPaid;
+          canCredit = Boolean(e.isDeductible) && !isPpdPend;
         }
         totExp += ea;
+        if (e.expenseGroup === "proveedor") provExpensesTotal += ea;
+        else if (e.expenseGroup === "inversion") invExpensesTotal += ea;
+        else opExpensesTotal += ea;
+
+        if (!e.isDeductible) nonDedExpenses.push(effItem);
+        else if (isPpdPend) ppdPendingExpenses.push(effItem);
+        else dedExpenses.push(effItem);
+
         if (canCredit) { dedSub += es; ivaAcred += ei; }
       });
 
-      const exemptNoCredit = subRev > 0 && ivaTras === 0 && baseExento > 0 && baseGrav === 0;
+      const exemptNoCredit = subRev > 0 && ivaTras === 0 && baseExentoCents > 0 && baseGrav === 0;
       if (exemptNoCredit) ivaAcred = 0;
 
-      let isrBase = subRev, isrCaus = 0, rateLabel = "";
+      return { paidInc, pendingInc, monthExp, dedExpenses, ppdPendingExpenses, nonDedExpenses, subRev, ivaTras, retIsr, retIva, netRev, totExp, dedSub, ivaAcred, exemptNoCredit, baseIva16Cents, baseIva8Cents, baseIva0Cents, baseExentoCents, opExpensesTotal, provExpensesTotal, invExpensesTotal };
+    }
+
+    function bizSum(mk = state.monthKey) {
+      const b = state.vault.business || {};
+      const regime = b.regime || "resico_pf";
+      const raw = _bizMonthRaw(mk);
+      const { paidInc, pendingInc, monthExp, dedExpenses, ppdPendingExpenses, nonDedExpenses, subRev, ivaTras, retIsr, retIva, netRev, totExp, dedSub, ivaAcred, exemptNoCredit, baseIva16Cents, baseIva8Cents, baseIva0Cents, baseExentoCents, opExpensesTotal, provExpensesTotal, invExpensesTotal } = raw;
+
+      let isrBase = subRev, isrCaus = 0, rateLabel = "", expensesReduceIsr = false;
       if (regime === "act_empresarial") {
+        expensesReduceIsr = true;
         isrBase = Math.max(0, subRev - dedSub);
         const r = calcAnexo8(isrBase);
         isrCaus = r.isrCents; rateLabel = r.label;
       } else if (regime === "arrendamiento") {
         const useBlind = (b.arrDeductionMode || "blind35") === "blind35";
+        expensesReduceIsr = !useBlind;
         isrBase = Math.max(0, subRev - (useBlind ? Math.round(subRev * 0.35) : dedSub));
         const r = calcAnexo8(isrBase);
         isrCaus = r.isrCents; rateLabel = `${useBlind ? "Ciega 35%" : "Gastos CFDI"} · ${r.label}`;
@@ -1135,14 +1231,29 @@
       const satRound = (c) => Math.round((Number(c) || 0) / 100) * 100;
       const isrPay = Math.max(0, satRound(isrCaus - retIsr));
       const isrFavor = Math.max(0, retIsr - isrCaus);
-      const ivaPay = Math.max(0, satRound(ivaTras - retIva - ivaAcred));
-      const ivaFavor = Math.max(0, (ivaTras - retIva - ivaAcred) < 0 ? Math.abs(ivaTras - retIva - ivaAcred) : 0);
+      const ivaAFavorPrev = computeIvaCarryBefore(mk);
+      const ivaNetRaw = ivaTras - retIva - ivaAcred - ivaAFavorPrev;
+      const ivaPay = Math.max(0, satRound(ivaNetRaw));
+      const ivaFavor = ivaNetRaw < 0 ? Math.abs(ivaNetRaw) : 0;
+      const monthAcuse = getMonthAcuse(mk);
+      const isDeclared = Boolean((b.declaredMonths && b.declaredMonths[mk]) || monthAcuse);
       const totalTax = isrPay + ivaPay;
+      const totalTaxPending = monthAcuse ? 0 : totalTax;
       const netFree = netRev - totExp - totalTax;
       const taxPct = netRev > 0 ? Math.min(100, Math.round(totalTax / netRev * 100)) : 0;
       const pendingTotal = pendingInc.reduce((a, i) => a + (Number(i.netCents) || 0), 0);
 
-      return { regime, paidInc, pendingInc, monthExp, subRev, ivaTras, retIsr, retIva, netRev, totExp, dedSub, ivaAcred, exemptNoCredit, isrBase, isrCaus, rateLabel, isrPay, isrFavor, ivaPay, ivaFavor, totalTax, netFree, taxPct, pendingTotal };
+      return { regime, paidInc, pendingInc, monthExp, dedExpenses, ppdPendingExpenses, nonDedExpenses, subRev, ivaTras, retIsr, retIva, netRev, totExp, dedSub, ivaAcred, exemptNoCredit, expensesReduceIsr, baseIva16Cents, baseIva8Cents, baseIva0Cents, baseExentoCents, opExpensesTotal, provExpensesTotal, invExpensesTotal, isrBase, isrCaus, rateLabel, isrPay, isrFavor, ivaAFavorPrev, ivaPay, ivaFavor, monthAcuse, isDeclared, totalTax, totalTaxPending, netFree, taxPct, pendingTotal };
+    }
+
+    function toggleBizDeclared() {
+      const b = state.vault.business;
+      if (!b.declaredMonths) b.declaredMonths = {};
+      if (b.declaredMonths[state.monthKey]) delete b.declaredMonths[state.monthKey];
+      else b.declaredMonths[state.monthKey] = true;
+      schedulePush();
+      render();
+      toast(b.declaredMonths[state.monthKey] ? "✓ Mes marcado como declarado" : "Declaración desmarcada");
     }
 
     function persSum() {
@@ -1540,6 +1651,10 @@
     }
 
     function viewFiscal(bs) {
+      const regName = bs.regime === "resico_pf" ? "RESICO PF" : (bs.regime === "act_empresarial" ? "Actividad Empresarial" : (bs.regime === "arrendamiento" ? "Arrendamiento" : "Plataformas Digitales"));
+      const hasExtraBases = bs.baseIva8Cents > 0 || bs.baseIva0Cents > 0 || bs.baseExentoCents > 0;
+      const totalPayLabel = bs.monthAcuse ? "Pendiente por pagar al SAT" : "Total estimado a pagar al SAT";
+      const totalPayVal = bs.monthAcuse ? 0 : bs.totalTax;
       return `
         <div class="grid-3">
           <div class="card card-tight">
@@ -1553,36 +1668,162 @@
             <div class="mini-kpi-sub">${esc(bs.rateLabel)}</div>
           </div>
           <div class="card card-tight">
-            <div class="mini-kpi-lbl">ISR a pagar (Día 17)</div>
-            <div class="mini-kpi-val num">${fmt(bs.isrPay)}</div>
-            <div class="mini-kpi-sub">Causado ${fmt(bs.isrCaus)} − Ret. ${fmt(bs.retIsr)}${bs.isrFavor>0?` · Favor ${fmt(bs.isrFavor)}`:''}</div>
+            <div class="mini-kpi-lbl">${bs.isrFavor > 0 ? "ISR a favor" : "ISR a pagar (Día 17)"}</div>
+            <div class="mini-kpi-val num ${bs.isrFavor > 0 ? 'c-emerald' : ''}">${fmt(bs.isrFavor > 0 ? bs.isrFavor : bs.isrPay)}</div>
+            <div class="mini-kpi-sub">Causado ${fmt(bs.isrCaus)} − Ret. ${fmt(bs.retIsr)}</div>
           </div>
           <div class="card card-tight">
-            <div class="mini-kpi-lbl">IVA a pagar (Día 17)</div>
-            <div class="mini-kpi-val num">${fmt(bs.ivaPay)}</div>
-            <div class="mini-kpi-sub">Cobrado ${fmt(bs.ivaTras)} − Ret. ${fmt(bs.retIva)} − Acred. ${fmt(bs.ivaAcred)}</div>
+            <div class="mini-kpi-lbl">${bs.ivaFavor > 0 ? "IVA a favor" : "IVA a pagar (Día 17)"}</div>
+            <div class="mini-kpi-val num ${bs.ivaFavor > 0 ? 'c-emerald' : ''}">${fmt(bs.ivaFavor > 0 ? bs.ivaFavor : bs.ivaPay)}</div>
+            <div class="mini-kpi-sub">Cobrado ${fmt(bs.ivaTras)} − Ret. ${fmt(bs.retIva)} − Acred. ${fmt(bs.ivaAcred)}${bs.ivaAFavorPrev>0?` − Fav. prev. ${fmt(bs.ivaAFavorPrev)}`:''}</div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <div><h2 class="card-h">Papel de trabajo · ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Redondeo oficial Art. 20 CFF${bs.exemptNoCredit ? " · Art. 5-V LIVA (100% Exento)" : ""}</div></div>
-            <button class="btn btn-dark btn-sm" onclick="exportInc();exportExp()">↓ Descargar Excel / CSV</button>
+            <div>
+              <h2 class="card-h">Resumen fiscal · ${fmtMonth(state.monthKey)}</h2>
+              <div class="card-sub">${esc(regName)} · ${esc(bs.rateLabel)} · Redondeo oficial Art. 20 CFF</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm ${bs.isDeclared ? 'btn-emerald' : 'btn-soft'}" onclick="toggleBizDeclared()">${bs.isDeclared ? '✓ Declarado' : 'Marcar declarado'}</button>
+              <button type="button" class="btn btn-dark btn-sm" onclick="exportInc();exportExp()">↓ Descargar Excel / CSV</button>
+            </div>
           </div>
-          <div class="grid-2" style="font-size:13.5px;">
+
+          ${bs.monthAcuse ? `
+            <div style="padding:12px 15px;border-radius:16px;background:var(--emerald-soft);color:var(--emerald);margin-bottom:16px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;gap:12px;font-weight:800;flex-wrap:wrap;">
+                <span>✓ Mes cerrado con Acuse Oficial SAT</span>
+                <span class="num">${bs.monthAcuse.type === "favor" ? `IVA a favor ${fmt(bs.monthAcuse.amountCents)}` : `Pagado ${fmt(bs.monthAcuse.amountCents)}`}</span>
+              </div>
+              <div style="font-size:12px;opacity:0.9;margin-top:4px;">
+                ${bs.monthAcuse.type === "favor"
+                  ? `Declaración registrada (${esc(bs.monthAcuse.note || "Acuse SAT")}). Este saldo a favor oficial se arrastra automáticamente al siguiente mes.`
+                  : `Declaración pagada (${esc(bs.monthAcuse.note || "Acuse SAT")}). Pendiente por pagar al SAT: $0.00.`}
+              </div>
+            </div>
+          ` : ""}
+
+          <div class="grid-2" style="font-size:13.5px;gap:22px;">
             <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Impuesto Sobre la Renta (ISR)</div>
               <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Base gravable ISR</span><strong class="num">${fmt(bs.isrBase)}</strong></div>
-              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">ISR causado</span><strong class="num">${fmt(bs.isrCaus)}</strong></div>
-              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Retención ISR</span><strong class="num c-emerald">-${fmt(bs.retIsr)}</strong></div>
-              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;"><strong>Total ISR a pagar</strong><strong class="num">${fmt(bs.isrPay)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">ISR causado del mes</span><strong class="num">${fmt(bs.isrCaus)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Retenciones de ISR</span><strong class="num c-emerald">-${fmt(bs.retIsr)}</strong></div>
+              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;">
+                <strong>${bs.isrFavor > 0 ? "ISR a favor" : "ISR neto a pagar"}</strong>
+                <strong class="num ${bs.isrFavor > 0 ? 'c-emerald' : ''}">${fmt(bs.isrFavor > 0 ? bs.isrFavor : bs.isrPay)}</strong>
+              </div>
             </div>
+
             <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Impuesto al Valor Agregado (IVA)</div>
               <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">IVA trasladado cobrado</span><strong class="num">${fmt(bs.ivaTras)}</strong></div>
-              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Retención IVA (2/3 PM)</span><strong class="num c-emerald">-${fmt(bs.retIva)}</strong></div>
-              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) IVA acreditable</span><strong class="num c-emerald">-${fmt(bs.ivaAcred)}</strong></div>
-              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;"><strong>Total IVA a pagar</strong><strong class="num">${fmt(bs.ivaPay)}</strong></div>
+              ${hasExtraBases ? `
+                <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--muted);">
+                  ${bs.baseIva16Cents > 0 ? `<span class="tag t-mut num">Base 16%: ${fmt(bs.baseIva16Cents)}</span>` : ""}
+                  ${bs.baseIva8Cents > 0 ? `<span class="tag t-mut num">Base 8%: ${fmt(bs.baseIva8Cents)}</span>` : ""}
+                  ${bs.baseIva0Cents > 0 ? `<span class="tag t-mut num">Base 0%: ${fmt(bs.baseIva0Cents)}</span>` : ""}
+                  ${bs.baseExentoCents > 0 ? `<span class="tag t-warn num">Exento: ${fmt(bs.baseExentoCents)}</span>` : ""}
+                </div>
+              ` : ""}
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) IVA retenido (PM / Plat.)</span><strong class="num c-emerald">-${fmt(bs.retIva)}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) IVA acreditable (Egresos CFDI)</span><strong class="num c-emerald">-${fmt(bs.ivaAcred)}</strong></div>
+              ${bs.exemptNoCredit ? `
+                <div style="padding:9px 12px;border-radius:12px;background:var(--amber-soft);color:var(--amber);font-size:12px;font-weight:600;">
+                  ⚠ Ingresos 100% exentos: el IVA de gastos no es acreditable (Art. 5-V LIVA).
+                </div>
+              ` : ""}
+              ${bs.ivaAFavorPrev > 0 ? `
+                <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) IVA a favor de meses anteriores</span><strong class="num c-emerald">-${fmt(bs.ivaAFavorPrev)}</strong></div>
+              ` : ""}
+              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;gap:10px;">
+                <strong>${bs.ivaFavor > 0 ? "IVA a favor (se arrastra al sig. mes)" : "IVA neto a pagar"}</strong>
+                <strong class="num ${bs.ivaFavor > 0 ? 'c-emerald' : ''}">${fmt(bs.ivaFavor > 0 ? bs.ivaFavor : bs.ivaPay)}</strong>
+              </div>
             </div>
           </div>
+
+          <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:14px;font-weight:800;">${totalPayLabel}</div>
+              ${bs.monthAcuse ? `<div class="card-sub">${bs.monthAcuse.type === "pago" ? "Oficial pagado según acuse SAT" : "IVA a favor oficial según acuse SAT"}: <strong class="num">${fmt(bs.monthAcuse.amountCents)}</strong></div>` : `<div class="card-sub">Suma de ISR + IVA estimado del periodo (Día 17)</div>`}
+            </div>
+            <div class="num" style="font-size:24px;font-weight:800;letter-spacing:-0.03em;color:${bs.monthAcuse ? 'var(--emerald)' : 'var(--text)'};">${fmt(totalPayVal)}</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-h">Egresos CFDI y deducciones del mes</h2>
+              <div class="card-sub">Desglose de gastos que respaldan tu resumen fiscal</div>
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:14px;">
+            <div style="background:var(--sub);border-radius:16px;padding:12px 14px;">
+              <div class="mini-kpi-lbl">IVA acreditable (16%)</div>
+              <div class="mini-kpi-val num" style="font-size:19px;">${fmt(bs.ivaAcred)}</div>
+            </div>
+            <div style="background:var(--sub);border-radius:16px;padding:12px 14px;">
+              <div class="mini-kpi-lbl">${bs.expensesReduceIsr ? "Deducible de ISR" : "Efecto en ISR"}</div>
+              <div class="mini-kpi-val num" style="font-size:17px;color:${bs.expensesReduceIsr ? 'var(--emerald)' : 'var(--muted)'};">${bs.expensesReduceIsr ? fmt(bs.dedSub) : (bs.regime === "resico_pf" ? "No aplica (RESICO)" : "No aplica en este régimen")}</div>
+            </div>
+            <div style="background:var(--sub);border-radius:16px;padding:12px 14px;">
+              <div class="mini-kpi-lbl">Total egresos del mes</div>
+              <div class="mini-kpi-val num" style="font-size:19px;">${fmt(bs.totExp)}</div>
+            </div>
+          </div>
+
+          ${bs.totExp > 0 ? `
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;font-size:12px;">
+              <span class="tag t-info num">Operativos: ${fmt(bs.opExpensesTotal)}</span>
+              ${bs.provExpensesTotal > 0 ? `<span class="tag t-mut num">Proveedores: ${fmt(bs.provExpensesTotal)}</span>` : ""}
+              ${bs.invExpensesTotal > 0 ? `<span class="tag t-mut num">Equipo / Inversión: ${fmt(bs.invExpensesTotal)}</span>` : ""}
+            </div>
+          ` : ""}
+
+          ${bs.dedExpenses.length === 0 ? `<div class="card-sub" style="padding:6px 0;">Sin gastos deducibles CFDI registrados en ${fmtMonth(state.monthKey)}.</div>` : `
+            <div class="feed" style="margin-bottom:10px;">
+              ${bs.dedExpenses.map(e => {
+                const grp = e.expenseGroup === "proveedor" ? `Proveedor · ${e.cfdiUse || "G01"}` : (e.expenseGroup === "inversion" ? `Equipo · ${e.cfdiUse || "I04"}` : "Operativo");
+                return `
+                  <div class="feed-row">
+                    <div class="feed-ava ava-exp">${initials(e.label)}</div>
+                    <div class="feed-main">
+                      <div class="feed-title">${esc(e.label)}</div>
+                      <div class="feed-meta">${esc(grp)} · ${fmtDate(e.paidDateIso || e.dateIso)}</div>
+                    </div>
+                    <div class="feed-right"><div class="feed-amt num">${fmt(e.amount)}</div></div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          `}
+
+          ${bs.ppdPendingExpenses.length > 0 ? `
+            <div style="padding:10px 13px;border-radius:14px;background:var(--amber-soft);color:var(--amber);font-size:12px;font-weight:600;margin-top:8px;">
+              ⏳ ${bs.ppdPendingExpenses.length} factura${bs.ppdPendingExpenses.length > 1 ? 's' : ''} PPD de proveedor pendiente${bs.ppdPendingExpenses.length > 1 ? 's' : ''} de REP (${fmt(bs.ppdPendingExpenses.reduce((a, e) => a + (Number(e.amount)||0), 0))}): al subir su XML de Complemento de Pago (Tipo P), se acredita en su mes de pago.
+            </div>
+          ` : ""}
+
+          ${bs.nonDedExpenses.length > 0 ? `
+            <div style="margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--rose-soft);color:var(--rose);">
+              <div style="font-size:12.5px;font-weight:800;margin-bottom:8px;">⚠ Facturas que no aplican para deducción SAT (${bs.nonDedExpenses.length})</div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${bs.nonDedExpenses.map(e => `
+                  <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;">
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-weight:700;color:var(--text);">${esc(e.label)}</div>
+                      <div style="opacity:0.9;">${esc(e.nonDedReason || "Gasto sin factura deducible (sigue restando de tu utilidad real).")}</div>
+                    </div>
+                    <strong class="num" style="color:var(--text);flex-shrink:0;">${fmt(e.amount)}</strong>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
         </div>
 
         <div class="disclaimer">
