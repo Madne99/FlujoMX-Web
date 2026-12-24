@@ -446,6 +446,7 @@
       .shell.sidebar-collapsed .sidebar { display: flex; }
       .sidebar { position: fixed; left: -260px; z-index: 50; transition: left 180ms ease; width: 248px; box-shadow: var(--shadow-lg); }
       .sidebar.open { left: 0; }
+      .sidebar.open ~ .main .menu-btn { visibility: hidden; pointer-events: none; }
       .side-close-btn { display: inline-flex; }
       .main { padding: 14px 14px 36px; }
       .grid-2 { grid-template-columns: 1fr; }
@@ -554,7 +555,7 @@
           <div class="brand-title">FlujoMX</div>
           <div class="brand-sub" id="brandSub">Negocios · Web</div>
         </div>
-        <button type="button" class="btn btn-icon btn-soft side-close-btn" onclick="toggleSidebar()" aria-label="Cerrar menú" title="Cerrar menú">☰</button>
+        <button type="button" class="btn btn-icon btn-soft side-close-btn" onclick="toggleSidebar(false)" aria-label="Cerrar menú" title="Cerrar menú">✕</button>
       </div>
 
       <nav class="nav-section" id="navBusinessSection">
