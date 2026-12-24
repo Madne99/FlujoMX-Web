@@ -1564,6 +1564,55 @@
           </div>
         </div>
 
+        ${bs.regime === "resico_pf" ? (() => {
+          const yr = state.monthKey.slice(0, 4);
+          let yrSub = 0;
+          (state.vault.business.incomeEntries || []).forEach(e => {
+            if (!e) return;
+            const eSub = Number(e.subtotalCents) || 0;
+            const eNet = Number(e.netCents != null ? e.netCents : eSub) || 0;
+            if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
+              e.repPayments.forEach(rp => {
+                if (!String(rp.fechaPagoIso || "").startsWith(yr)) return;
+                const ratio = eNet > 0 && rp.impPagado > 0 ? Math.min(1, rp.impPagado / eNet) : 1;
+                yrSub += Math.round(eSub * ratio);
+              });
+              return;
+            }
+            if (e.status !== "pending" && String(e.paidDateIso || e.issueDateIso || "").startsWith(yr)) {
+              yrSub += eSub;
+            }
+          });
+          const cap = 350000000; // $3,500,000.00 MXN (Art. 113-E LISR)
+          const pct = Math.min(100, Math.round((yrSub / cap) * 100));
+          const barColor = pct >= 100 ? "var(--rose)" : (pct >= 80 ? "var(--amber)" : "var(--emerald)");
+          const msgColor = pct >= 100 ? "c-rose" : (pct >= 80 ? "c-amber" : "var(--muted)");
+          const alertMsg = pct >= 100
+            ? "🚨 Superaste el límite anual RESICO ($3.5M). Consulta a un contador para el cambio a Act. Empresarial (612)."
+            : (pct >= 80
+              ? "⚠ Te acercas al tope anual de $3.5M. Si lo superas, el SAT te cambia a Act. Empresarial."
+              : "Dentro del límite anual RESICO sin IVA (Art. 113-E LISR).");
+          const remain = Math.max(0, cap - yrSub);
+          return `
+        <div class="card card-tight">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <span style="font-weight:800;font-size:14px;">Límite anual RESICO ${yr}</span>
+              <span class="card-sub" style="margin-left:8px;">Disponible antes del tope: <strong class="num" style="color:var(--text);">${fmt(remain)}</strong></span>
+            </div>
+            <span class="tag ${pct>=100?'t-bad':(pct>=80?'t-warn':'t-ok')} num">${pct}%</span>
+          </div>
+          <div class="prog-track" style="margin-top:10px;">
+            <div style="height:100%;border-radius:999px;background:${barColor};width:${Math.max(yrSub>0?2:0, pct)}%;transition:width 300ms ease;"></div>
+          </div>
+          <div class="split-line" style="margin-top:8px;">
+            <span>Acumulado cobrado (sin IVA): <strong class="num">${fmt(yrSub)}</strong></span>
+            <span>Tope anual: <strong class="num">$3,500,000.00</strong></span>
+          </div>
+          <div style="font-size:11.5px;margin-top:6px;font-weight:600;color:${pct>=100?'var(--rose)':(pct>=80?'var(--amber)':'var(--muted)')};">${alertMsg}</div>
+        </div>`;
+        })() : ""}
+
         <div class="dropzone" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="handleDrop(event)" onclick="triggerXmlUpload()">
           <div>
             <div style="font-weight:700;font-size:13.5px;">Arrastra tus XML CFDI 4.0 aquí</div>
