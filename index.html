@@ -844,9 +844,18 @@
       if (bizSec) bizSec.classList.toggle("hidden", isPers);
       if (persSec) persSec.classList.toggle("hidden", !isPers);
       if (sec2Lbl) sec2Lbl.textContent = "Más";
-      const hideTopActions = isPers || state.view === "home";
-      if (btnUp) btnUp.classList.toggle("hidden", hideTopActions);
-      if (btnNew) btnNew.classList.toggle("hidden", hideTopActions);
+      const showBizTop = !isPers && (state.view === "incomes" || state.view === "expenses");
+      if (btnUp) btnUp.classList.toggle("hidden", !showBizTop);
+      if (btnNew) {
+        btnNew.classList.toggle("hidden", !showBizTop);
+        if (state.view === "expenses") {
+          btnNew.textContent = "+ Nuevo gasto";
+          btnNew.onclick = () => openExpenseModal();
+        } else {
+          btnNew.textContent = "+ Nuevo ingreso";
+          btnNew.onclick = () => openIncomeModal();
+        }
+      }
     }
     function go(view) {
       state.view = view;
@@ -1517,7 +1526,7 @@
 
       return `
         <div class="hero-grid">
-          <div class="card hero-drop-card" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="if(event.target===this)this.classList.remove('drag')" ondrop="handleDrop(event)">
+          <div class="card">
             <div class="hero-lbl">Libre real del negocio · ${fmtMonth(state.monthKey)}</div>
             <div class="hero-amount num">${fmtHero(bs.netFree)}</div>
             <div class="hero-meta">
@@ -1527,13 +1536,6 @@
               <span>·</span>
               <span>Por cobrar <strong class="num c-amber">${fmt(bs.pendingTotal)}</strong></span>
             </div>
-            <div class="quick-row">
-              <button class="q-act primary" onclick="openIncomeModal()"><span class="q-ico">+</span>Factura</button>
-              <button class="q-act" onclick="triggerXmlUpload()"><span class="q-ico">↑</span>Subir XML</button>
-              <button class="q-act" onclick="openExpenseModal()"><span class="q-ico">−</span>Gasto</button>
-              <button class="q-act" onclick="exportBizXlsx()"><span class="q-ico">↓</span>Excel .xlsx</button>
-            </div>
-            <div style="margin-top:10px;font-size:11.5px;color:var(--muted);">Arrastra tus XML CFDI 4.0 aquí · PUE, PPD, REP 2.0, Notas de Crédito y Sustitución 04</div>
             ${bs.regime === "resico_pf" ? (() => {
               const yr = state.monthKey.slice(0, 4);
               let yrSub = 0;
@@ -1772,7 +1774,7 @@
         <div class="card">
           <div class="card-head">
             <div><h2 class="card-h">Gastos · ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Total <strong class="num">${fmt(bs.totExp)}</strong> · IVA acreditable <strong class="num">${fmt(bs.ivaAcred)}</strong></div></div>
-            <div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="exportExp()">↓ CSV</button><button class="btn btn-dark btn-sm" onclick="openExpenseModal()">+ Gasto</button></div>
+            <div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="exportExp()">↓ CSV</button></div>
           </div>
           <div class="toolbar">
             <input class="search" placeholder="Buscar proveedor..." value="${esc(state.searchExp)}" oninput="state.searchExp=this.value;render()" />
@@ -1812,12 +1814,7 @@
         <div class="grid-3">
           <div class="card card-tight">
             <div class="mini-kpi-lbl">Régimen fiscal</div>
-            <select class="inp" style="margin-top:8px;" onchange="state.vault.business.regime=this.value;schedulePush();render()">
-              <option value="resico_pf" ${bs.regime==='resico_pf'?'selected':''}>RESICO PF (626)</option>
-              <option value="act_empresarial" ${bs.regime==='act_empresarial'?'selected':''}>Actividad Empresarial (612)</option>
-              <option value="arrendamiento" ${bs.regime==='arrendamiento'?'selected':''}>Arrendamiento (606)</option>
-              <option value="plataformas" ${bs.regime==='plataformas'?'selected':''}>Plataformas Digitales (625)</option>
-            </select>
+            <div class="mini-kpi-val" style="font-size:18px;line-height:1.25;margin-top:8px;">${esc(regName)} <span style="color:var(--muted);font-weight:600;font-size:14px;">(${bs.regime==='resico_pf'?'626':(bs.regime==='act_empresarial'?'612':(bs.regime==='arrendamiento'?'606':'625'))})</span></div>
             <div class="mini-kpi-sub">${esc(bs.rateLabel)}</div>
           </div>
           <div class="card card-tight">
