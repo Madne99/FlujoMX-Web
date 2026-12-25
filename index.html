@@ -101,7 +101,7 @@
       z-index: 45;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 260ms cubic-bezier(0.32, 0.72, 0, 1);
       will-change: opacity;
     }
     .sidebar-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -461,15 +461,17 @@
         left: 0;
         z-index: 50;
         width: 248px;
-        transform: translate3d(-105%, 0, 0);
-        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        transform: translate3d(-100%, 0, 0);
+        visibility: hidden;
+        transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 260ms;
         will-change: transform;
         contain: layout style;
-        box-shadow: none;
+        box-shadow: var(--shadow-lg);
       }
       .sidebar.open {
         transform: translate3d(0, 0, 0);
-        box-shadow: var(--shadow-lg);
+        visibility: visible;
+        transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s;
       }
       .menu-btn { display: inline-flex; }
       .main { padding: 14px 14px 36px; overflow-x: clip; }
@@ -827,6 +829,7 @@
       state.monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       render();
     }
+    let _drawerUnlockT = null;
     function toggleSidebar(force) {
       const sb = document.getElementById("sidebar");
       const bd = document.getElementById("sidebarBackdrop");
@@ -835,7 +838,12 @@
       const next = typeof force === "boolean" ? force : !sb.classList.contains("open");
       sb.classList.toggle("open", next);
       if (bd) bd.classList.toggle("open", next);
-      document.body.classList.toggle("drawer-open", next);
+      clearTimeout(_drawerUnlockT);
+      if (next) {
+        document.body.classList.add("drawer-open");
+      } else {
+        _drawerUnlockT = setTimeout(() => document.body.classList.remove("drawer-open"), 270);
+      }
     }
     function setWorkspace(mode) {
       const next = mode === "personal" ? "personal" : "business";
@@ -887,8 +895,16 @@
     }
     function go(view) {
       state.view = view;
-      toggleSidebar(false);
-      render();
+      const sb = document.getElementById("sidebar");
+      const wasOpenMobile = window.innerWidth <= 820 && sb && sb.classList.contains("open");
+      if (wasOpenMobile) {
+        document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+        toggleSidebar(false);
+        requestAnimationFrame(() => requestAnimationFrame(() => render()));
+      } else {
+        toggleSidebar(false);
+        render();
+      }
     }
 
     function advanceIso(iso, freq, anchorDay) {
