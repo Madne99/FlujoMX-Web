@@ -374,6 +374,8 @@
       transition: 150ms ease;
     }
     .dropzone:hover, .dropzone.drag { border-color: var(--text); background: var(--pill-bg); }
+    .hero-drop-card { border: 1.5px solid transparent; transition: border-color 150ms ease, background 150ms ease; }
+    .hero-drop-card.drag { border: 1.5px dashed var(--text); background: var(--pill-bg); }
 
     .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
     .search { padding: 8px 14px; border-radius: 999px; border: none; background: var(--pill-bg); min-width: 230px; font-size: 13px; }
@@ -570,6 +572,10 @@
         <button class="nav-item" data-view="fiscal" onclick="go('fiscal')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M9 21V10"/><path d="M15 21V10"/><path d="M19 21V10"/><path d="M12 3 2 8h20L12 3z"/></svg>
           Apartado SAT
+        </button>
+        <button type="button" class="nav-item" onclick="toggleSidebar(false);openBizConfigModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Configuración
         </button>
       </nav>
 
@@ -838,8 +844,9 @@
       if (bizSec) bizSec.classList.toggle("hidden", isPers);
       if (persSec) persSec.classList.toggle("hidden", !isPers);
       if (sec2Lbl) sec2Lbl.textContent = "Más";
-      if (btnUp) btnUp.classList.toggle("hidden", isPers);
-      if (btnNew) btnNew.classList.toggle("hidden", isPers);
+      const hideTopActions = isPers || state.view === "home";
+      if (btnUp) btnUp.classList.toggle("hidden", hideTopActions);
+      if (btnNew) btnNew.classList.toggle("hidden", hideTopActions);
     }
     function go(view) {
       state.view = view;
@@ -1510,7 +1517,7 @@
 
       return `
         <div class="hero-grid">
-          <div class="card">
+          <div class="card hero-drop-card" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="if(event.target===this)this.classList.remove('drag')" ondrop="handleDrop(event)">
             <div class="hero-lbl">Libre real del negocio · ${fmtMonth(state.monthKey)}</div>
             <div class="hero-amount num">${fmtHero(bs.netFree)}</div>
             <div class="hero-meta">
@@ -1526,6 +1533,7 @@
               <button class="q-act" onclick="openExpenseModal()"><span class="q-ico">−</span>Gasto</button>
               <button class="q-act" onclick="exportBizXlsx()"><span class="q-ico">↓</span>Excel .xlsx</button>
             </div>
+            <div style="margin-top:10px;font-size:11.5px;color:var(--muted);">Arrastra tus XML CFDI 4.0 aquí · PUE, PPD, REP 2.0, Notas de Crédito y Sustitución 04</div>
             ${bs.regime === "resico_pf" ? (() => {
               const yr = state.monthKey.slice(0, 4);
               let yrSub = 0;
@@ -1607,7 +1615,6 @@
               <h2 class="card-h">Comparativo vs ${fmtMonth(prevMk)}</h2>
               <div class="card-sub">Evolución mensual de tu negocio</div>
             </div>
-            <button type="button" class="btn btn-soft btn-sm" onclick="openBizConfigModal()">⚙ Config. negocio</button>
           </div>
           <div class="grid-3">
             <div style="background:var(--sub);border-radius:14px;padding:11px 13px;">
@@ -1653,13 +1660,6 @@
           </div>
         </div>
 
-        <div class="dropzone" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="handleDrop(event)" onclick="triggerXmlUpload()">
-          <div>
-            <div style="font-weight:700;font-size:13.5px;">Arrastra tus XML CFDI 4.0 aquí</div>
-            <div class="card-sub">Lectura 100% local · Soporta PUE, PPD, REP 2.0, Notas de Crédito, Sustitución 04 y omite Tipo T</div>
-          </div>
-          <button type="button" class="btn btn-sm" onclick="event.stopPropagation();triggerXmlUpload()">Elegir archivos</button>
-        </div>
 
         <div class="grid-main-side">
           <div class="card">
@@ -1839,7 +1839,6 @@
               <div class="card-sub">${esc(regName)} · ${esc(bs.rateLabel)} · Redondeo oficial Art. 20 CFF</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-soft btn-sm" onclick="openBizConfigModal()">⚙ Config. negocio</button>
               <button type="button" class="btn btn-soft btn-sm" onclick="openAcuseModal()">📄 Acuses SAT / IVA inicial</button>
               <button type="button" class="btn btn-soft btn-sm" onclick="openSatGuideModal()">🧭 Guía para declarar</button>
               <button type="button" class="btn btn-sm ${bs.isDeclared ? 'btn-emerald' : 'btn-soft'}" onclick="toggleBizDeclared()">${bs.isDeclared ? '✓ Declarado' : 'Marcar declarado'}</button>
