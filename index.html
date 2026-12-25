@@ -31,8 +31,8 @@
       --rose-soft: rgba(217, 45, 82, 0.10);
       --indigo: #4348d9;
       --indigo-soft: rgba(67, 72, 217, 0.09);
-      --shadow: 0 2px 14px rgba(17, 19, 24, 0.035), 0 1px 2px rgba(17, 19, 24, 0.03);
-      --shadow-lg: 0 24px 60px rgba(17, 19, 24, 0.14);
+      --shadow: 0 1px 3px rgba(17, 19, 24, 0.05), 0 2px 10px rgba(17, 19, 24, 0.03);
+      --shadow-lg: 0 12px 32px rgba(17, 19, 24, 0.16);
       --r: 22px;
     }
 
@@ -63,7 +63,7 @@
     }
 
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; min-height: 100%; }
+    html, body { margin: 0; padding: 0; min-height: 100%; overflow-x: clip; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
@@ -71,11 +71,13 @@
       font-size: 14px;
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
+      -webkit-overflow-scrolling: touch;
     }
+    body.drawer-open { overflow: hidden; }
     .num { font-variant-numeric: tabular-nums; }
-    a { color: var(--indigo); text-decoration: none; font-weight: 600; }
+    a { color: var(--indigo); text-decoration: none; font-weight: 600; touch-action: manipulation; }
     a:hover { text-decoration: underline; }
-    button, input, select { font: inherit; color: inherit; }
+    button, input, select { font: inherit; color: inherit; touch-action: manipulation; }
 
     .shell { display: grid; grid-template-columns: 238px minmax(0, 1fr); min-height: 100vh; }
 
@@ -88,10 +90,21 @@
       position: sticky;
       top: 0;
       height: 100vh;
+      height: 100dvh;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
     }
-    .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(12, 13, 16, 0.36); z-index: 45; }
-    .sidebar-backdrop.open { display: block; }
+    .sidebar-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(12, 13, 16, 0.36);
+      z-index: 45;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity;
+    }
+    .sidebar-backdrop.open { opacity: 1; pointer-events: auto; }
     .brand { display: flex; align-items: center; gap: 11px; padding: 2px 4px; }
     .brand img { width: 34px; height: 34px; border-radius: 11px; box-shadow: var(--shadow); flex-shrink: 0; }
     .brand-title { font-weight: 800; font-size: 15px; letter-spacing: -0.025em; line-height: 1.1; }
@@ -229,7 +242,7 @@
       padding: 5px 11px;
       border-radius: 999px;
       cursor: pointer;
-      transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+      transition: background-color 120ms ease, color 120ms ease;
       white-space: nowrap;
     }
     .ws-btn:hover { color: var(--text); }
@@ -316,7 +329,7 @@
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: filter 140ms ease, transform 120ms ease;
+      transition: transform 100ms ease, opacity 120ms ease;
     }
     .q-act:hover { filter: brightness(0.96); }
     body.dark .q-act:hover { filter: brightness(1.12); }
@@ -417,11 +430,11 @@
     .disc-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; }
 
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(12, 13, 16, 0.48); backdrop-filter: blur(8px);
+      position: fixed; inset: 0; background: rgba(12, 13, 16, 0.48); backdrop-filter: blur(4px);
       display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
     }
     .modal-bg.open { display: flex; }
-    .modal { width: 100%; max-width: 460px; background: var(--card); border-radius: 26px; padding: 24px; box-shadow: var(--shadow-lg); max-height: 90vh; overflow-y: auto; }
+    .modal { width: 100%; max-width: 460px; background: var(--card); border-radius: 26px; padding: 24px; box-shadow: var(--shadow-lg); max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
     .modal h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.025em; }
     .field { margin-top: 13px; }
     .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
@@ -433,7 +446,7 @@
     .toast {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(18px);
       background: var(--accent); color: var(--accent-text); padding: 10px 18px; border-radius: 999px;
-      font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: 180ms ease; z-index: 80;
+      font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease; z-index: 80;
     }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
     .hidden { display: none !important; }
@@ -442,10 +455,24 @@
     @media (max-width: 1040px) { .hero-grid, .grid-main-side, .grid-3 { grid-template-columns: 1fr; } }
     @media (max-width: 820px) {
       .shell { grid-template-columns: 1fr; }
-      .sidebar { position: fixed; left: -260px; z-index: 50; transition: left 180ms ease; width: 248px; box-shadow: var(--shadow-lg); }
-      .sidebar.open { left: 0; }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 50;
+        width: 248px;
+        transform: translate3d(-105%, 0, 0);
+        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform;
+        contain: layout style;
+        box-shadow: none;
+      }
+      .sidebar.open {
+        transform: translate3d(0, 0, 0);
+        box-shadow: var(--shadow-lg);
+      }
       .menu-btn { display: inline-flex; }
-      .main { padding: 14px 14px 36px; }
+      .main { padding: 14px 14px 36px; overflow-x: clip; }
       .grid-2 { grid-template-columns: 1fr; }
       .hero-amount { font-size: 32px; }
       .cal-cell { min-height: 60px; padding: 6px; }
@@ -808,6 +835,7 @@
       const next = typeof force === "boolean" ? force : !sb.classList.contains("open");
       sb.classList.toggle("open", next);
       if (bd) bd.classList.toggle("open", next);
+      document.body.classList.toggle("drawer-open", next);
     }
     function setWorkspace(mode) {
       const next = mode === "personal" ? "personal" : "business";
@@ -1152,7 +1180,14 @@
       return carry;
     }
 
+    let _bizRawCache = null;
     function _bizMonthRaw(mk) {
+      if (_bizRawCache && _bizRawCache.has(mk)) return _bizRawCache.get(mk);
+      const _res = _bizMonthRawUncached(mk);
+      if (_bizRawCache) _bizRawCache.set(mk, _res);
+      return _res;
+    }
+    function _bizMonthRawUncached(mk) {
       const b = state.vault.business || {};
       const allInc = b.incomeEntries || [];
       const paidInc = [];
@@ -1498,22 +1533,27 @@
       document.getElementById("pageTitle").textContent = titles[state.view] || "FlujoMX";
       document.getElementById("monthLabel").textContent = fmtMonth(state.monthKey);
       document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
-      const bs = bizSum();
+      _bizRawCache = new Map();
+      const isBizWs = (state.vault.workspace || "business") === "business";
+      const bs = isBizWs ? bizSum() : null;
       const bdg = document.getElementById("navPpdBadge");
-      bdg.textContent = bs.pendingInc.length;
-      bdg.classList.toggle("hidden", bs.pendingInc.length === 0);
+      if (bdg && bs) {
+        bdg.textContent = bs.pendingInc.length;
+        bdg.classList.toggle("hidden", bs.pendingInc.length === 0);
+      }
 
       const root = document.getElementById("viewRoot");
-      if (state.view === "home") root.innerHTML = viewHome(bs);
-      else if (state.view === "incomes") root.innerHTML = viewIncomes(bs);
-      else if (state.view === "expenses") root.innerHTML = viewExpenses(bs);
-      else if (state.view === "fiscal") root.innerHTML = viewFiscal(bs);
+      if (state.view === "home") root.innerHTML = viewHome(bs || bizSum());
+      else if (state.view === "incomes") root.innerHTML = viewIncomes(bs || bizSum());
+      else if (state.view === "expenses") root.innerHTML = viewExpenses(bs || bizSum());
+      else if (state.view === "fiscal") root.innerHTML = viewFiscal(bs || bizSum());
       else if (state.view === "p_incomes" || state.view === "personal") root.innerHTML = viewPersonalIncomes();
       else if (state.view === "p_payroll") root.innerHTML = viewPersonalPayroll();
       else if (state.view === "p_expenses") root.innerHTML = viewPersonalExpenses();
       else if (state.view === "p_fiscal") root.innerHTML = viewPersonalFiscal();
       else if (state.view === "calendar") root.innerHTML = viewCalendar();
       else if (state.view === "reports") root.innerHTML = viewReports();
+      _bizRawCache = null;
     }
 
     function viewHome(bs) {
