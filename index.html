@@ -1054,12 +1054,26 @@
       const rate = m <= 25000 ? 0.01 : (m <= 50000 ? 0.011 : (m <= 83333.33 ? 0.015 : (m <= 208333.33 ? 0.02 : 0.025)));
       return { rate, isrCents: Math.round(subCents * rate), label: `${(rate * 100).toFixed(2)}% RESICO` };
     }
-    function calcAnexo8(baseCents) {
+    const ANEXO8_MONTHLY_2025 = [
+      { low: 0.01,       high: 746.04,    fixed: 0.00,      pct: 0.0192 },
+      { low: 746.05,     high: 6332.05,   fixed: 14.32,     pct: 0.0640 },
+      { low: 6332.06,    high: 11128.01,  fixed: 371.83,    pct: 0.1088 },
+      { low: 11128.02,   high: 12935.82,  fixed: 893.63,    pct: 0.1600 },
+      { low: 12935.83,   high: 15487.71,  fixed: 1182.88,   pct: 0.1792 },
+      { low: 15487.72,   high: 31236.49,  fixed: 1640.18,   pct: 0.2136 },
+      { low: 31236.50,   high: 49233.00,  fixed: 5004.12,   pct: 0.2352 },
+      { low: 49233.01,   high: 93993.90,  fixed: 9236.89,   pct: 0.3000 },
+      { low: 93993.91,   high: 125325.20, fixed: 22665.17,  pct: 0.3200 },
+      { low: 125325.21,  high: 375975.61, fixed: 32691.18,  pct: 0.3400 },
+      { low: 375975.62,  high: Infinity,  fixed: 117912.32, pct: 0.3500 }
+    ];
+    function calcAnexo8(baseCents, yr = 2026) {
       const m = baseCents / 100;
       if (m <= 0) return { rate: 0, isrCents: 0, label: "Sin utilidad" };
-      const b = ANEXO8_MONTHLY_2026.find(x => m >= x.low && m <= x.high) || ANEXO8_MONTHLY_2026[ANEXO8_MONTHLY_2026.length - 1];
+      const tbl = Number(yr) >= 2026 ? ANEXO8_MONTHLY_2026 : ANEXO8_MONTHLY_2025;
+      const b = tbl.find(x => m >= x.low && m <= x.high) || tbl[tbl.length - 1];
       const isr = b.fixed + (m - b.low) * b.pct;
-      return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Anexo 8 (${(b.pct * 100).toFixed(2)}%)` };
+      return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Anexo 8 ${Number(yr)>=2026?2026:2025} (${(b.pct * 100).toFixed(2)}%)` };
     }
 
     function shiftMonthKey(mk, delta) {
@@ -1232,17 +1246,18 @@
       const raw = _bizMonthRaw(mk);
       const { paidInc, pendingInc, monthExp, dedExpenses, ppdPendingExpenses, nonDedExpenses, subRev, ivaTras, retIsr, retIva, netRev, totExp, dedSub, ivaAcred, exemptNoCredit, baseIva16Cents, baseIva8Cents, baseIva0Cents, baseExentoCents, opExpensesTotal, provExpensesTotal, invExpensesTotal } = raw;
 
+      const yr = Number(String(mk || state.monthKey).slice(0, 4)) || 2026;
       let isrBase = subRev, isrCaus = 0, rateLabel = "", expensesReduceIsr = false;
       if (regime === "act_empresarial") {
         expensesReduceIsr = true;
         isrBase = Math.max(0, subRev - dedSub);
-        const r = calcAnexo8(isrBase);
+        const r = calcAnexo8(isrBase, yr);
         isrCaus = r.isrCents; rateLabel = r.label;
       } else if (regime === "arrendamiento") {
         const useBlind = (b.arrDeductionMode || "blind35") === "blind35";
         expensesReduceIsr = !useBlind;
         isrBase = Math.max(0, subRev - (useBlind ? Math.round(subRev * 0.35) : dedSub));
-        const r = calcAnexo8(isrBase);
+        const r = calcAnexo8(isrBase, yr);
         isrCaus = r.isrCents; rateLabel = `${useBlind ? "Ciega 35%" : "Gastos CFDI"} · ${r.label}`;
       } else if (regime === "plataformas") {
         const pRate = b.platformKind === "goods" ? 0.01 : (b.platformKind === "lodging" ? 0.04 : 0.021);
@@ -1374,7 +1389,10 @@
             const amt = Math.round((parseFloat(r.getAttribute("Importe")) || 0) * 100);
             if (code === "001") retIsr += amt; else if (code === "002") retIva += amt;
           });
-          const hasExento = nodes.some(n => n.localName === "Traslado" && (n.getAttribute("TipoFactor") || "").toLowerCase() === "exento");
+          const traslados = nodes.filter(n => n.localName === "Traslado" && n.getAttribute("Impuesto") === "002");
+          const hasExento = traslados.some(n => (n.getAttribute("TipoFactor") || "").toLowerCase() === "exento");
+          const hasIva8 = traslados.some(n => Math.abs((parseFloat(n.getAttribute("TasaOCuota")) || 0) - 0.08) < 0.005);
+          const hasIva16 = traslados.some(n => Math.abs((parseFloat(n.getAttribute("TasaOCuota")) || 0) - 0.16) < 0.005);
           const isExpense = myRfc.length >= 12 && recRfc === myRfc && emRfc !== myRfc;
           const uso = (receptor?.getAttribute("UsoCFDI") || "G03").toUpperCase();
 
@@ -1399,7 +1417,8 @@
           } else {
             const isPm = recRfc.length === 12 && recRfc !== "XAXX010101000" && recRfc !== "XEXX010101000";
             const sign = tipo === "E" ? -1 : 1;
-            const ivaMode = iva > 0 ? "16" : (hasExento ? "exempt" : "0");
+            const inferred8 = hasIva8 && !hasIva16 || (iva > 0 && sub > 0 && Math.abs((iva / sub) - 0.08) < 0.01);
+            const ivaMode = iva > 0 ? (inferred8 ? "8" : "16") : (hasExento ? "exempt" : "0");
             const payload = {
               concept: (concepto?.getAttribute("Descripcion") || f.name).slice(0, 42),
               clientName: (receptor?.getAttribute("Nombre") || "Público general").slice(0, 36),
@@ -1407,7 +1426,9 @@
               cfdiTipo: tipo, paymentMethod: metodo, status: metodo === "PPD" ? "pending" : "paid",
               ivaMode, issueDateIso: fecha, paidDateIso: metodo === "PPD" ? "" : fecha,
               subtotalCents: sign * sub, ivaCents: sign * iva, retIsrCents: sign * retIsr, retIvaCents: sign * retIva,
-              baseIva16Cents: iva > 0 ? Math.abs(sub) : 0,
+              baseIva16Cents: (iva > 0 && !inferred8) ? Math.abs(sub) : 0,
+              baseIva8Cents: (iva > 0 && inferred8) ? Math.abs(sub) : 0,
+              baseIva0Cents: (iva === 0 && !hasExento) ? Math.abs(sub) : 0,
               baseExentoCents: (iva === 0 && hasExento) ? Math.abs(sub) : 0,
               netCents: sign * (tot || Math.max(0, sub + iva - retIsr - retIva)),
               paidAmountCents: metodo === "PPD" ? 0 : sign * (tot || Math.max(0, sub + iva - retIsr - retIva)),
@@ -1725,7 +1746,7 @@
                     <td class="num">${fmtDate(i.issueDateIso || i.paidDateIso)}</td>
                     <td><strong>${esc(i.concept)}</strong><div class="sub-line">${esc(i.clientName || "Público")} · ${(i.clientType || "pf").toUpperCase()}</div></td>
                     <td><span class="tag ${i.status==='pending'?'t-warn':'t-ok'}">${i.paymentMethod || "PUE"} · ${i.status==='pending'?'Por cobrar':'Cobrada'}</span></td>
-                    <td><span class="tag t-mut">${i.ivaMode==='exempt'?'Exento':(i.ivaMode==='0'?'0%':'16%')}</span></td>
+                    <td><span class="tag t-mut">${i.ivaMode==='exempt'?'Exento':(i.ivaMode==='0'?'0%':(i.ivaMode==='8'?'8%':'16%'))}</span></td>
                     <td class="r num">${fmt(i.subtotalCents || 0)}</td>
                     <td class="r num" style="color:var(--muted);">-${fmt((i.retIsrCents||0) + (i.retIvaCents||0))}</td>
                     <td class="r num"><strong>${fmt(i.netCents || 0)}</strong></td>
