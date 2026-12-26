@@ -748,22 +748,6 @@
       </nav>
 
       <div class="side-bottom">
-        <div class="account-chip">
-          <div class="account-row">
-            <div class="avatar-sm" id="userAva">FX</div>
-            <div style="min-width:0;">
-              <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="userLabel">Sin sesión</div>
-              <div style="font-size:11px;color:var(--muted);"><span class="dot-live" id="syncDot"></span><span id="syncText">Sin enlazar</span></div>
-            </div>
-          </div>
-          <div id="accountActions">
-            <button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>
-          </div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
-          <button class="btn btn-soft btn-sm" style="width:100%;" onclick="toggleDark()" id="themeToggleBtn">🌙 Modo oscuro</button>
-          <button class="btn btn-soft btn-sm" onclick="toggleLang()" id="langToggleBtn" title="Cambiar idioma / Switch language">🌐 EN</button>
-        </div>
         <div class="side-links">
           <a href="https://madne99.github.io/FlujoMX-Legal/" target="_blank" rel="noopener">Sitio</a>
           <a href="https://madne99.github.io/FlujoMX-Legal/guia.html" target="_blank" rel="noopener">Guía</a>
@@ -1254,6 +1238,10 @@
       updateAccountUi();
       render();
       if (document.getElementById("fmxCalBg")?.classList.contains("open")) renderMonthCalendar();
+      if (document.getElementById("modalBg")?.classList.contains("open")) {
+        if (document.getElementById("bc_n")) openBizConfigModal();
+        else if (document.getElementById("lb_h")) openLaborModal();
+      }
     }
 
     function toggleLang() {
@@ -1271,7 +1259,8 @@
     function toggleDark() {
       state.dark = !state.dark;
       document.body.classList.toggle("dark", state.dark);
-      document.getElementById("themeToggleBtn").textContent = state.dark ? tr("☀️ Modo claro", "☀️ Light mode") : tr("🌙 Modo oscuro", "🌙 Modo oscuro");
+      const tb = document.getElementById("themeToggleBtn");
+      if (tb) tb.textContent = state.dark ? tr("☀️ Modo claro", "☀️ Light mode") : tr("🌙 Modo oscuro", "🌙 Dark mode");
       applyStaticI18n();
       try { localStorage.setItem("flujomx_web_dark", state.dark ? "1" : "0"); } catch {}
     }
@@ -1689,6 +1678,7 @@
       const lbl = document.getElementById("userLabel");
       const ava = document.getElementById("userAva");
       const acts = document.getElementById("accountActions");
+      if (!dot || !txt || !lbl || !ava || !acts) return;
 
       if (state.session && state.session.user) {
         const email = state.session.user.email || "Usuario FlujoMX";
@@ -1696,14 +1686,47 @@
         ava.textContent = initials(state.vault.userName || email.split("@")[0]);
         dot.className = "dot-live " + (state.syncStatus === "synced" ? "ok" : (state.syncStatus === "error" ? "err" : ""));
         txt.textContent = state.syncStatus === "syncing" ? tr("Sincronizando…", "Syncing…") : (state.syncStatus === "synced" ? tr("Enlazado · Cuenta FlujoMX", "Linked · FlujoMX Account") : tr("Error de conexión", "Connection error"));
-        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button class="btn btn-rose btn-sm" onclick="signOut()">${tr("Salir", "Sign out")}</button></div>`;
+        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button type="button" class="btn btn-rose btn-sm" onclick="closeModal();signOut()">${tr("Salir", "Sign out")}</button></div>`;
       } else {
         lbl.textContent = tr("Sin sesión", "Signed out");
         ava.textContent = "FX";
         dot.className = "dot-live";
         txt.textContent = tr("Sin enlazar", "Not linked");
-        acts.innerHTML = `<button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">${tr("Enlazar con tu app", "Link with your app")}</button>`;
+        acts.innerHTML = `<button type="button" class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">${tr("Enlazar con tu app", "Link with your app")}</button>`;
       }
+    }
+
+    function renderWebAccountPrefsHtml() {
+      const hasSess = Boolean(state.session && state.session.user);
+      const email = state.session?.user?.email || "Usuario FlujoMX";
+      const name = hasSess ? (state.vault.userName || email) : tr("Sin sesión", "Signed out");
+      const ava = hasSess ? initials(state.vault.userName || email.split("@")[0]) : "FX";
+      const dotCls = hasSess ? (state.syncStatus === "synced" ? "ok" : (state.syncStatus === "error" ? "err" : "")) : "";
+      const syncLbl = hasSess
+        ? (state.syncStatus === "syncing" ? tr("Sincronizando…", "Syncing…") : (state.syncStatus === "synced" ? tr("Enlazado · Cuenta FlujoMX", "Linked · FlujoMX Account") : tr("Error de conexión", "Connection error")))
+        : tr("Sin enlazar", "Not linked");
+      return `
+        <div style="border-top:1px solid var(--border);margin:16px 0 12px;padding-top:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">${tr("Cuenta y preferencias", "Account & Preferences")}</div>
+          <div class="account-chip">
+            <div class="account-row">
+              <div class="avatar-sm" id="userAva">${esc(ava)}</div>
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="userLabel">${esc(name)}</div>
+                <div style="font-size:11px;color:var(--muted);"><span class="dot-live ${dotCls}" id="syncDot"></span><span id="syncText">${esc(syncLbl)}</span></div>
+              </div>
+            </div>
+            <div id="accountActions">
+              ${hasSess
+                ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button type="button" class="btn btn-rose btn-sm" onclick="closeModal();signOut()">${tr("Salir", "Sign out")}</button></div>`
+                : `<button type="button" class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">${tr("Enlazar con tu app", "Link with your app")}</button>`}
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;" onclick="toggleDark()" id="themeToggleBtn">${state.dark ? tr("☀️ Modo claro", "☀️ Light mode") : tr("🌙 Modo oscuro", "🌙 Dark mode")}</button>
+            <button type="button" class="btn btn-soft btn-sm" style="width:100%;" onclick="toggleLang()" id="langToggleBtn">${state.lang === "en" ? "🌐 Español" : "🌐 English"}</button>
+          </div>
+        </div>`;
     }
 
     // ======= CÁLCULOS FISCALES REALES SAT 2026 =======
@@ -3962,6 +3985,7 @@
             <option value="lodging" ${b.platformKind==='lodging'?'selected':''}>Hospedaje (4.0%)</option>
           </select>
         </div>
+        ${renderWebAccountPrefsHtml()}
         <div class="modal-actions">
           <button type="button" class="btn btn-soft" onclick="closeModal()">Cancelar</button>
           <button type="button" class="btn btn-dark" onclick="saveBizConfig()">Guardar y reclasificar</button>
@@ -5007,6 +5031,7 @@
             </select>
           </div>
         </div>
+        ${renderWebAccountPrefsHtml()}
         <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveLaborModal()">Guardar</button></div>
       `);
     }
@@ -5440,7 +5465,8 @@
     try {
       if (localStorage.getItem("flujomx_web_dark") === "1") {
         state.dark = true; document.body.classList.add("dark");
-        document.getElementById("themeToggleBtn").textContent = "☀️ Modo claro";
+        const tb = document.getElementById("themeToggleBtn");
+        if (tb) tb.textContent = "☀️ Modo claro";
       }
       const savedWs = localStorage.getItem("flujomx_web_ws");
       if (savedWs === "personal" || savedWs === "business") {
