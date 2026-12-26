@@ -779,9 +779,9 @@
       <div class="side-bottom">
         <div class="account-chip">
           <div class="account-row">
-            <div class="avatar-sm" id="userAva">DM</div>
+            <div class="avatar-sm" id="userAva">FX</div>
             <div style="min-width:0;">
-              <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="userLabel">Modo Demo</div>
+              <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="userLabel">Sin sesión</div>
               <div style="font-size:11px;color:var(--muted);"><span class="dot-live" id="syncDot"></span><span id="syncText">Sin enlazar</span></div>
             </div>
           </div>
@@ -861,47 +861,34 @@
 
     function createDemoVault() {
       return {
-        userName: "Demo",
+        userName: "",
         tier: "pro",
         workspace: "business",
-        personalSalaryByMonth: { [CURRENT_MK]: 487241 },
-        fixedSalaryBaseCents: 487241,
+        personalSalaryByMonth: {},
+        fixedSalaryBaseCents: 0,
         repeatFixedSalaryAllMonths: true,
         otherIncomeEntries: [],
+        personalPayrollXmls: [],
+        personalDedXmls: [],
         period: {
           frequency: "biweekly",
           weeklyPayday: 5,
           incomes: [
-            { id: "nomina", label: "Nómina / Sueldo Fijo", amount: 487241 },
+            { id: "nomina", label: "Nómina / Sueldo Fijo", amount: 0 },
             { id: "otros_ingresos", label: "Otros Ingresos", amount: 0 }
           ],
-          obligations: [
-            { id: "p1", label: "Movistar Plan", group: "vivienda", cat: "fixed", payFreq: "monthly", amount: 69000, dueDay: 31, dueDateIso: `${CURRENT_MK}-28`, firstDueDateIso: "2026-08-31", isPaid: false, prov: 0 },
-            { id: "p2", label: "Universidad", group: "apartados", cat: "fixed", payFreq: "monthly", splitMode: "2q", amount: 310000, dueDay: 31, dueDateIso: `${CURRENT_MK}-28`, firstDueDateIso: "2026-09-15", isPaid: false, prov: 0 },
-            { id: "p3", label: "Transporte", group: "transporte", cat: "fixed", payFreq: "biweekly", amount: 88000, dueDay: 15, dueDateIso: `${CURRENT_MK}-15`, firstDueDateIso: "2026-05-15", isPaid: false, prov: 0 },
-            { id: "d1", label: "TDC DiDi", group: "deudas", cat: "debt", debtType: "tdc", payFreq: "monthly", amount: 187000, cutDay: 23, dueDay: 31, curr: 1, tot: 1, dueDateIso: `${CURRENT_MK}-28`, isPaid: false, prov: 0 },
-            { id: "d2", label: "TDC Stori", group: "deudas", cat: "debt", debtType: "tdc", payFreq: "monthly", amount: 50000, cutDay: 18, dueDay: 31, curr: 1, tot: 1, dueDateIso: `${CURRENT_MK}-28`, isPaid: false, prov: 0 },
-            { id: "d3", label: "Préstamo nómina", group: "deudas", cat: "debt", debtType: "empresa", payFreq: "monthly", amount: 240500, cutDay: 0, dueDay: 31, curr: 1, tot: 1, dueDateIso: `${CURRENT_MK}-28`, isPaid: false, prov: 0 }
-          ]
+          obligations: []
         },
         business: {
-          configured: true,
+          configured: false,
           name: "Mi Negocio",
           rfc: "",
           regime: "resico_pf",
           activityType: "services",
           platformKind: "delivery",
           arrDeductionMode: "blind35",
-          incomeEntries: [
-            { id: "i1", issueDateIso: `${CURRENT_MK}-03`, paidDateIso: `${CURRENT_MK}-03`, concept: "Desarrollo web mensual", clientName: "Estudio Norte SA de CV", clientType: "pm", paymentMethod: "PUE", status: "paid", ivaMode: "16", subtotalCents: 1200000, ivaCents: 192000, retIsrCents: 15000, retIvaCents: 128000, netCents: 1249000, paidAmountCents: 1249000, baseIva16Cents: 1200000, uuid: "DEMO-0001" },
-            { id: "i2", issueDateIso: `${CURRENT_MK}-10`, paidDateIso: `${CURRENT_MK}-10`, concept: "Consultoría UX y soporte", clientName: "Sofía Hernández", clientType: "pf", paymentMethod: "PUE", status: "paid", ivaMode: "16", subtotalCents: 593300, ivaCents: 94928, retIsrCents: 0, retIvaCents: 0, netCents: 688228, paidAmountCents: 688228, baseIva16Cents: 593300, uuid: "DEMO-0002" },
-            { id: "i3", issueDateIso: `${CURRENT_MK}-18`, paidDateIso: "", concept: "Rediseño tienda en línea", clientName: "Comercializadora Sol SA", clientType: "pm", paymentMethod: "PPD", status: "pending", ivaMode: "16", subtotalCents: 850000, ivaCents: 136000, retIsrCents: 10625, retIvaCents: 90667, netCents: 884708, paidAmountCents: 0, baseIva16Cents: 850000, uuid: "DEMO-0003" }
-          ],
-          expenses: [
-            { id: "e1", dateIso: `${CURRENT_MK}-02`, label: "Telmex · Fibra oficina", expenseGroup: "operativo", formaPago: "03", paymentMethod: "PUE", subtotalCents: 51638, ivaCents: 8262, amount: 59900, isDeductible: true, nonDedReason: "", isPaid: true },
-            { id: "e2", dateIso: `${CURRENT_MK}-08`, label: "Gasolina (efectivo)", expenseGroup: "operativo", formaPago: "01", paymentMethod: "PUE", subtotalCents: 60345, ivaCents: 9655, amount: 70000, isDeductible: false, nonDedReason: "Combustible en efectivo (Art. 27-III LISR)", isPaid: true, isFuel: true },
-            { id: "e3", dateIso: `${CURRENT_MK}-14`, label: "Servidor nube / Hosting", expenseGroup: "proveedor", formaPago: "04", paymentMethod: "PUE", subtotalCents: 86207, ivaCents: 13793, amount: 100000, isDeductible: true, nonDedReason: "", isPaid: true }
-          ],
+          incomeEntries: [],
+          expenses: [],
           declaredMonths: {},
           acuseHistory: []
         }
@@ -1268,11 +1255,32 @@
       state.syncStatus = "syncing";
       updateAccountUi();
       const token = await ensureToken();
-      if (!token) { state.syncStatus = "error"; updateAccountUi(); return false; }
+      if (!token) {
+        saveWebSession(null);
+        state.hydratedUid = "";
+        state.syncStatus = "demo";
+        state.vault = createDemoVault();
+        updateAccountUi();
+        setAuthView();
+        render();
+        toast("Tu sesión expiró. Vuelve a enlazar con tu app.");
+        return false;
+      }
       try {
         const resp = await fetch(`${SUPABASE_URL}/rest/v1/user_vault?user_id=eq.${encodeURIComponent(uid)}&select=payload,updated_at`, {
           headers: sbHeaders(token)
         });
+        if (resp.status === 401) {
+          saveWebSession(null);
+          state.hydratedUid = "";
+          state.syncStatus = "demo";
+          state.vault = createDemoVault();
+          updateAccountUi();
+          setAuthView();
+          render();
+          toast("Tu sesión expiró. Vuelve a enlazar con tu app.");
+          return false;
+        }
         if (!resp.ok) throw new Error();
         const rows = await resp.json();
         if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
@@ -1281,6 +1289,7 @@
           state.syncStatus = "synced";
           if (!silent) toast("☁ Datos sincronizados desde tu app FlujoMX");
         } else {
+          state.vault = createDemoVault();
           state.hydratedUid = uid;
           state.syncStatus = "synced";
           if (!silent) toast("Cuenta conectada (bóveda nueva)");
@@ -1359,8 +1368,8 @@
         txt.textContent = state.syncStatus === "syncing" ? "Sincronizando…" : (state.syncStatus === "synced" ? "Enlazado · Cuenta FlujoMX" : "Error de conexión");
         acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button class="btn btn-rose btn-sm" onclick="signOut()">Salir</button></div>`;
       } else {
-        lbl.textContent = "Modo Demo";
-        ava.textContent = "DM";
+        lbl.textContent = "Sin sesión";
+        ava.textContent = "FX";
         dot.className = "dot-live";
         txt.textContent = "Sin enlazar";
         acts.innerHTML = `<button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>`;
