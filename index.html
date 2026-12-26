@@ -1374,8 +1374,9 @@
 
     function computeIvaCarryBefore(targetMk) {
       const b = state.vault.business || {};
-      const initMk = b.ivaCarryInitMonth || "";
-      const initCents = satRound(Number(b.ivaCarryInitCents) || 0);
+      const hasAcuses = Array.isArray(b.acuseHistory) && b.acuseHistory.length > 0;
+      const initMk = hasAcuses ? "" : (b.ivaCarryInitMonth || "");
+      const initCents = hasAcuses ? 0 : satRound(Number(b.ivaCarryInitCents) || 0);
       const monthSet = new Set();
       (b.incomeEntries || []).forEach(e => {
         if (!e) return;
@@ -1415,7 +1416,14 @@
             carry += Math.max(0, satRound(Number(ac.amountCents) || 0));
           } else {
             const ivaCargo = Math.max(0, satRound(Number(ac.ivaCargoCents) || 0));
-            carry = ivaCargo > 0 ? Math.max(0, carry - ivaCargo) : 0;
+            if (ivaCargo > 0) {
+              // Si salió IVA a pagar en el SAT, el saldo a favor previo ya se consumió al 100%
+              carry = 0;
+            } else {
+              const s = _bizMonthRaw(m);
+              const rawMonthIva = Math.max(0, satRound(s.ivaTras) - satRound(s.retIva) - satRound(s.ivaAcred));
+              carry = Math.max(0, carry - rawMonthIva);
+            }
           }
           return;
         }
@@ -3273,11 +3281,18 @@
       asc.forEach(a => {
         const am = _acuseMk(a);
         if (a.type === "favor") {
-          carry += Math.max(0, Math.round(Number(a.amountCents) || 0));
+          carry += Math.max(0, satRound(Number(a.amountCents) || 0));
           usedMonths.push(am);
         } else {
-          const ivaCargo = Math.max(0, Math.round(Number(a.ivaCargoCents) || 0));
-          if (ivaCargo > 0 && carry > 0) carry = Math.max(0, carry - ivaCargo);
+          const ivaCargo = Math.max(0, satRound(Number(a.ivaCargoCents) || 0));
+          if (ivaCargo > 0) {
+            carry = 0;
+            usedMonths.length = 0;
+          } else {
+            const s = _bizMonthRaw(am);
+            const rawMonthIva = Math.max(0, satRound(s.ivaTras) - satRound(s.retIva) - satRound(s.ivaAcred));
+            carry = Math.max(0, carry - rawMonthIva);
+          }
         }
       });
       const latest = asc[asc.length - 1];
@@ -3432,7 +3447,9 @@
 
     function deleteAcuseItem(idOrMk) {
       const b = state.vault.business;
+      const removed = (b.acuseHistory || []).filter(a => a.id === idOrMk || _acuseMk(a) === idOrMk);
       b.acuseHistory = (b.acuseHistory || []).filter(a => a.id !== idOrMk && _acuseMk(a) !== idOrMk);
+      if (b.declaredMonths) removed.forEach(a => { const m = _acuseMk(a); if (m) delete b.declaredMonths[m]; });
       if (!b.acuseHistory.length) { b.ivaCarryInitCents = 0; b.ivaCarryInitMonth = ""; b.ivaCarryInitNote = ""; }
       else syncIvaCarryFromAcuses();
       schedulePush(); render(); openAcuseModal(); toast("Acuse eliminado");
@@ -3440,9 +3457,10 @@
 
     function clearInitialIvaBalanceWeb() {
       const b = state.vault.business;
+      if (b.declaredMonths) (b.acuseHistory || []).forEach(a => { const m = _acuseMk(a); if (m) delete b.declaredMonths[m]; });
       b.ivaCarryInitCents = 0; b.ivaCarryInitMonth = ""; b.ivaCarryInitNote = "";
       b.acuseHistory = [];
-      closeModal(); schedulePush(); render(); toast("Saldo inicial eliminado");
+      closeModal(); schedulePush(); render(); toast("Acuses y saldo inicial eliminados");
     }
 
     // ======= CONFIGURACIÓN FISCAL DEL NEGOCIO + RECLASIFICACIÓN XML =======
