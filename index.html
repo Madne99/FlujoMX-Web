@@ -1801,13 +1801,6 @@
           <div class="card">
             <div class="hero-lbl">Libre real del negocio · ${fmtMonth(state.monthKey)}</div>
             <div class="hero-amount num">${fmtHero(bs.netFree)}</div>
-            <div class="hero-meta">
-              <span>Cobrado <strong class="num" style="color:var(--text);">${fmt(bs.netRev)}</strong></span>
-              <span>·</span>
-              <span>Gastos <strong class="num" style="color:var(--text);">-${fmt(bs.totExp)}</strong></span>
-              <span>·</span>
-              <span>Por cobrar <strong class="num c-amber">${fmt(bs.pendingTotal)}</strong></span>
-            </div>
             ${bs.regime === "resico_pf" ? (() => {
               const yr = state.monthKey.slice(0, 4);
               let yrSub = 0;
