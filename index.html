@@ -2315,8 +2315,24 @@
     function viewFiscal(bs) {
       const regName = bs.regime === "resico_pf" ? "RESICO PF" : (bs.regime === "act_empresarial" ? "Actividad Empresarial" : (bs.regime === "arrendamiento" ? "Arrendamiento" : "Plataformas Digitales"));
       const hasExtraBases = bs.baseIva8Cents > 0 || bs.baseIva0Cents > 0 || bs.baseExentoCents > 0;
-      const totalPayLabel = bs.monthAcuse ? "Pendiente por pagar al SAT" : "Total estimado a pagar al SAT";
-      const totalPayVal = bs.monthAcuse ? 0 : bs.totalTax;
+      const ac = bs.monthAcuse;
+      const totalPayLabel = ac ? "Pendiente por pagar al SAT" : "Total estimado a pagar al SAT";
+      const totalPayVal = ac ? 0 : bs.totalTax;
+      const acIvaVal = ac ? (ac.type === "favor" ? (Number(ac.amountCents) || 0) : (Number(ac.ivaCargoCents) || 0)) : 0;
+      const acIsrVal = ac ? (ac.type === "pago" ? Math.max(0, (Number(ac.amountCents) || 0) - (Number(ac.ivaCargoCents) || 0)) : 0) : 0;
+      const isrCardLbl = ac ? "ISR declarado (Acuse SAT)" : (bs.isrFavor > 0 ? "ISR a favor" : "ISR a pagar (Día 17)");
+      const isrCardVal = ac ? acIsrVal : (bs.isrFavor > 0 ? bs.isrFavor : bs.isrPay);
+      const isrCardSub = ac
+        ? `Oficial SAT · Referencia XMLs: ${fmt(bs.isrFavor > 0 ? bs.isrFavor : bs.isrPay)}`
+        : `Causado ${fmt(bs.isrCaus)} − Ret. ${fmt(bs.retIsr)}`;
+      const ivaCardLbl = ac
+        ? (ac.type === "favor" ? "IVA a favor (Acuse SAT)" : "IVA declarado (Acuse SAT)")
+        : (bs.ivaFavor > 0 ? "IVA a favor" : "IVA a pagar (Día 17)");
+      const ivaCardVal = ac ? acIvaVal : (bs.ivaFavor > 0 ? bs.ivaFavor : bs.ivaPay);
+      const ivaCardCls = ac ? (ac.type === "favor" ? "c-emerald" : "") : (bs.ivaFavor > 0 ? "c-emerald" : "");
+      const ivaCardSub = ac
+        ? `Oficial SAT · Referencia XMLs: ${bs.ivaFavor > 0 ? `Favor ${fmt(bs.ivaFavor)}` : fmt(bs.ivaPay)}`
+        : `Cobrado ${fmt(bs.ivaTras)} − Ret. ${fmt(bs.retIva)} − Acred. ${fmt(bs.ivaAcred)}${bs.ivaAFavorPrev>0?` − Fav. prev. ${fmt(bs.ivaAFavorPrev)}`:''}`;
       return `
         <div class="grid-3">
           <div class="card card-tight">
@@ -2325,14 +2341,14 @@
             <div class="mini-kpi-sub">${esc(bs.rateLabel)}</div>
           </div>
           <div class="card card-tight">
-            <div class="mini-kpi-lbl">${bs.isrFavor > 0 ? "ISR a favor" : "ISR a pagar (Día 17)"}</div>
-            <div class="mini-kpi-val num ${bs.isrFavor > 0 ? 'c-emerald' : ''}">${fmt(bs.isrFavor > 0 ? bs.isrFavor : bs.isrPay)}</div>
-            <div class="mini-kpi-sub">Causado ${fmt(bs.isrCaus)} − Ret. ${fmt(bs.retIsr)}</div>
+            <div class="mini-kpi-lbl">${isrCardLbl}</div>
+            <div class="mini-kpi-val num ${!ac && bs.isrFavor > 0 ? 'c-emerald' : ''}">${fmt(isrCardVal)}</div>
+            <div class="mini-kpi-sub">${isrCardSub}</div>
           </div>
           <div class="card card-tight">
-            <div class="mini-kpi-lbl">${bs.ivaFavor > 0 ? "IVA a favor" : "IVA a pagar (Día 17)"}</div>
-            <div class="mini-kpi-val num ${bs.ivaFavor > 0 ? 'c-emerald' : ''}">${fmt(bs.ivaFavor > 0 ? bs.ivaFavor : bs.ivaPay)}</div>
-            <div class="mini-kpi-sub">Cobrado ${fmt(bs.ivaTras)} − Ret. ${fmt(bs.retIva)} − Acred. ${fmt(bs.ivaAcred)}${bs.ivaAFavorPrev>0?` − Fav. prev. ${fmt(bs.ivaAFavorPrev)}`:''}</div>
+            <div class="mini-kpi-lbl">${ivaCardLbl}</div>
+            <div class="mini-kpi-val num ${ivaCardCls}">${fmt(ivaCardVal)}</div>
+            <div class="mini-kpi-sub">${ivaCardSub}</div>
           </div>
         </div>
 
@@ -2340,7 +2356,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-h">Resumen fiscal · ${fmtMonth(state.monthKey)}</h2>
-              <div class="card-sub">${esc(regName)} · ${esc(bs.rateLabel)} · Redondeo oficial Art. 20 CFF</div>
+              <div class="card-sub">${esc(regName)} · ${esc(bs.rateLabel)} · Redondeo oficial Art. 20 CFF${ac ? " · Desglose inferior como referencia de tus XMLs" : ""}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-soft btn-sm" onclick="openAcuseModal()">📄 Acuses SAT / IVA inicial</button>
@@ -2350,23 +2366,23 @@
             </div>
           </div>
 
-          ${bs.monthAcuse ? `
+          ${ac ? `
             <div style="padding:12px 15px;border-radius:16px;background:var(--emerald-soft);color:var(--emerald);margin-bottom:16px;font-size:13px;">
               <div style="display:flex;justify-content:space-between;gap:12px;font-weight:800;flex-wrap:wrap;">
                 <span>✓ Mes cerrado con Acuse Oficial SAT</span>
-                <span class="num">${bs.monthAcuse.type === "favor" ? `IVA a favor ${fmt(bs.monthAcuse.amountCents)}` : `Pagado ${fmt(bs.monthAcuse.amountCents)}`}</span>
+                <span class="num">${ac.type === "favor" ? `IVA a favor ${fmt(ac.amountCents)}` : `Pagado ${fmt(ac.amountCents)} (ISR ${fmt(acIsrVal)} · IVA ${fmt(acIvaVal)})`}</span>
               </div>
               <div style="font-size:12px;opacity:0.9;margin-top:4px;">
-                ${bs.monthAcuse.type === "favor"
-                  ? `Declaración registrada (${esc(bs.monthAcuse.note || "Acuse SAT")}). Este saldo a favor oficial se arrastra automáticamente al siguiente mes.`
-                  : `Declaración pagada (${esc(bs.monthAcuse.note || "Acuse SAT")}). Pendiente por pagar al SAT: $0.00.`}
+                ${ac.type === "favor"
+                  ? `Declaración registrada (${esc(ac.note || "Acuse SAT")}). Este saldo a favor oficial se arrastra automáticamente al siguiente mes.`
+                  : `Declaración pagada (${esc(ac.note || "Acuse SAT")}). Pendiente por pagar al SAT: $0.00.`}
               </div>
             </div>
           ` : ""}
 
           <div class="grid-2" style="font-size:13.5px;gap:22px;">
             <div style="display:flex;flex-direction:column;gap:10px;">
-              <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Impuesto Sobre la Renta (ISR)</div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Impuesto Sobre la Renta (ISR)${ac ? " · Referencia XMLs" : ""}</div>
               <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Base gravable ISR</span><strong class="num">${fmt(bs.isrBase)}</strong></div>
               <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">ISR causado del mes</span><strong class="num">${fmt(bs.isrCaus)}</strong></div>
               <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">(-) Retenciones de ISR</span><strong class="num c-emerald">-${fmt(bs.retIsr)}</strong></div>
@@ -2377,7 +2393,7 @@
             </div>
 
             <div style="display:flex;flex-direction:column;gap:10px;">
-              <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Impuesto al Valor Agregado (IVA)</div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:var(--muted);">Impuesto al Valor Agregado (IVA)${ac ? " · Referencia XMLs" : ""}</div>
               <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">IVA trasladado cobrado</span><strong class="num">${fmt(bs.ivaTras)}</strong></div>
               ${hasExtraBases ? `
                 <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--muted);">
