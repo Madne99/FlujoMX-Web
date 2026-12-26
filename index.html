@@ -490,6 +490,128 @@
       .cal-cell { min-height: 60px; padding: 6px; }
     }
 
+
+    /* Selector de mes estilo app FlujoMX (tamaño fijo + transición suave) */
+    .cal-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: background-color 140ms ease, transform 120ms ease;
+      white-space: nowrap;
+    }
+    .cal-trigger:hover { background: var(--hover); }
+    .cal-trigger:active { transform: scale(0.98); }
+    .cal-trigger-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--sub);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      vertical-align: middle;
+      transition: background-color 140ms ease;
+    }
+    .cal-trigger-inline:hover { background: var(--pill-bg); }
+
+    .fmx-cal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 13, 16, 0.44);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 75;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 200ms;
+    }
+    .fmx-cal-bg.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+    }
+    .fmx-cal-card {
+      width: 308px;
+      max-width: 94vw;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: 24px;
+      padding: 16px;
+      box-shadow: 0 22px 48px rgba(15, 23, 42, 0.28);
+      transform: scale(0.94) translateY(8px);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .fmx-cal-bg.open .fmx-cal-card { transform: scale(1) translateY(0); }
+    .fmx-cal-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 6px; }
+    .fmx-cal-nav {
+      width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--sub); color: var(--text); font-size: 16px; font-weight: 800; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .fmx-cal-nav:hover { background: var(--pill-bg); }
+    .fmx-cal-title {
+      flex: 1; height: 36px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--sub); color: var(--text); font-size: 13px; font-weight: 800;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .fmx-cal-title.active { background: var(--indigo-soft); border-color: var(--indigo); color: var(--indigo); }
+    .fmx-cal-body { height: 248px; display: flex; flex-direction: column; }
+    .fmx-cal-hint { font-size: 10.5px; color: var(--muted); text-align: center; font-weight: 600; height: 16px; }
+    .fmx-cal-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 48px); gap: 8px; margin-top: 10px; }
+    .fmx-cal-pick {
+      border: 1px solid var(--border-strong); border-radius: 14px; background: var(--sub); color: var(--text);
+      font-size: 12.5px; font-weight: 800; cursor: pointer; font-variant-numeric: tabular-nums;
+      transition: background-color 120ms ease, transform 100ms ease;
+    }
+    .fmx-cal-pick:hover { background: var(--pill-bg); }
+    .fmx-cal-pick.now { box-shadow: inset 0 0 0 1.5px var(--indigo); color: var(--indigo); }
+    .fmx-cal-pick.sel { background: var(--indigo); color: #fff; border-color: var(--indigo); box-shadow: 0 3px 10px rgba(67, 72, 217, 0.30); }
+    .fmx-cal-ftr {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .fmx-cal-btn {
+      padding: 6px 12px; border-radius: 11px; border: 1px solid var(--border-strong);
+      background: var(--sub); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .fmx-cal-close { border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; padding: 6px 10px; }
+    .rep-rel-box {
+      background: var(--sub);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .rep-rel-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .rep-rel-item:last-child { border-bottom: none; padding-bottom: 0; }
+
     /* Portada de inicio de sesión (QR + Cuenta de la app) */
     .login-cover {
       min-height: 100vh;
@@ -677,14 +799,11 @@
         <div class="top-left">
           <button type="button" class="btn btn-icon menu-btn" onclick="toggleSidebar()" aria-label="Mostrar u ocultar menú" title="Mostrar u ocultar menú">☰</button>
           <h1 class="page-h1" id="pageTitle">Inicio</h1>
-          <span class="status-pill" id="envPill">Modo Demo · Inicia sesión para ver tus datos</span>
         </div>
         <div class="top-right">
-          <div class="month-switch">
-            <button type="button" onclick="shiftMonth(-1)" title="Mes anterior">‹</button>
-            <span id="monthLabel" class="num">Dic 2026</span>
-            <button type="button" onclick="shiftMonth(1)" title="Mes siguiente">›</button>
-          </div>
+          <button type="button" class="cal-trigger num" id="topMonthBtn" onclick="openMonthCalendar()" title="Cambiar mes">
+            <span>📅</span><span id="monthLabel">Dic 2026</span><span style="opacity:.6;font-size:11px;">▾</span>
+          </button>
           <button type="button" class="btn" id="btnUploadXml" onclick="triggerXmlUpload()">⬆ Subir XML</button>
           <button type="button" class="btn btn-dark" id="btnNewIncome" onclick="openIncomeModal()">+ Nuevo ingreso</button>
           <div class="ws-pill" aria-label="Cambiar entre modo Personal y Negocio">
@@ -704,6 +823,9 @@
 
   <div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
     <div class="modal" id="modalBody"></div>
+  </div>
+  <div class="fmx-cal-bg" id="fmxCalBg" onclick="if(event.target===this) closeMonthCalendar()">
+    <div class="fmx-cal-card" id="fmxCalCard"></div>
   </div>
   <div class="toast" id="toast"></div>
 
@@ -787,7 +909,8 @@
       monthKey: CURRENT_MK,
       dark: false,
       searchInc: "",
-      filterInc: "all",
+      filterInc: "month",
+      expandedRepIds: {},
       searchExp: "",
       filterExp: "all",
       session: null,
@@ -833,6 +956,91 @@
       document.getElementById("themeToggleBtn").textContent = state.dark ? "☀️ Modo claro" : "🌙 Modo oscuro";
       try { localStorage.setItem("flujomx_web_dark", state.dark ? "1" : "0"); } catch {}
     }
+
+    // ======= CALENDARIO SELECTOR DE MES ESTILO APP FLUJO MX =======
+    const _calState = { year: NOW.getFullYear(), view: "months", yearBase: Math.floor(NOW.getFullYear() / 12) * 12 };
+    function openMonthCalendar() {
+      const [y] = state.monthKey.split("-").map(Number);
+      _calState.year = y || NOW.getFullYear();
+      _calState.view = "months";
+      _calState.yearBase = Math.floor(_calState.year / 12) * 12;
+      renderMonthCalendar();
+      document.getElementById("fmxCalBg")?.classList.add("open");
+    }
+    function closeMonthCalendar() {
+      document.getElementById("fmxCalBg")?.classList.remove("open");
+    }
+    function calShift(dir) {
+      if (_calState.view === "months") _calState.year += dir;
+      else _calState.yearBase += dir * 12;
+      renderMonthCalendar();
+    }
+    function calToggleView() {
+      if (_calState.view === "months") {
+        _calState.yearBase = Math.floor(_calState.year / 12) * 12;
+        _calState.view = "years";
+      } else {
+        _calState.view = "months";
+      }
+      renderMonthCalendar();
+    }
+    function calPickMonth(m1) {
+      state.monthKey = `${_calState.year}-${String(m1).padStart(2, "0")}`;
+      closeMonthCalendar();
+      render();
+    }
+    function calPickYear(y) {
+      _calState.year = y;
+      _calState.view = "months";
+      renderMonthCalendar();
+    }
+    function calPickToday() {
+      state.monthKey = CURRENT_MK;
+      closeMonthCalendar();
+      render();
+    }
+    function renderMonthCalendar() {
+      const card = document.getElementById("fmxCalCard");
+      if (!card) return;
+      const [selY, selM] = state.monthKey.split("-").map(Number);
+      const [nowY, nowM] = CURRENT_MK.split("-").map(Number);
+      const title = _calState.view === "months"
+        ? `${_calState.year} ▾`
+        : `${_calState.yearBase} – ${_calState.yearBase + 11}`;
+      let body = "";
+      if (_calState.view === "months") {
+        body = `
+          <div class="fmx-cal-hint">Toca el año arriba para cambiar rápido</div>
+          <div class="fmx-cal-grid">
+            ${MONTHS_SHORT.map((m, idx) => {
+              const m1 = idx + 1;
+              const isSel = _calState.year === selY && m1 === selM;
+              const isNow = _calState.year === nowY && m1 === nowM;
+              return `<button type="button" class="fmx-cal-pick ${isSel ? 'sel' : (isNow ? 'now' : '')}" onclick="calPickMonth(${m1})">${m}</button>`;
+            }).join("")}
+          </div>`;
+      } else {
+        const yrs = Array.from({ length: 12 }, (_, i) => _calState.yearBase + i);
+        body = `
+          <div class="fmx-cal-hint">Selecciona un año</div>
+          <div class="fmx-cal-grid">
+            ${yrs.map(y => `<button type="button" class="fmx-cal-pick ${y === selY ? 'sel' : (y === nowY ? 'now' : '')}" onclick="calPickYear(${y})">${y}</button>`).join("")}
+          </div>`;
+      }
+      card.innerHTML = `
+        <div class="fmx-cal-hdr">
+          <button type="button" class="fmx-cal-nav" onclick="calShift(-1)" aria-label="Anterior">‹</button>
+          <button type="button" class="fmx-cal-title ${_calState.view==='years'?'active':''}" onclick="calToggleView()">${title}</button>
+          <button type="button" class="fmx-cal-nav" onclick="calShift(1)" aria-label="Siguiente">›</button>
+        </div>
+        <div class="fmx-cal-body">${body}</div>
+        <div class="fmx-cal-ftr">
+          <button type="button" class="fmx-cal-btn" onclick="calPickToday()">Mes actual</button>
+          <button type="button" class="fmx-cal-close" onclick="closeMonthCalendar()">Cerrar</button>
+        </div>
+      `;
+    }
+
     function shiftMonth(delta) {
       const [y, m] = state.monthKey.split("-").map(Number);
       const d = new Date(y, m - 1 + delta, 1);
@@ -890,6 +1098,9 @@
       if (bizSec) bizSec.classList.toggle("hidden", isPers);
       if (persSec) persSec.classList.toggle("hidden", !isPers);
       if (sec2Lbl) sec2Lbl.textContent = "Más";
+      const topMonthBtn = document.getElementById("topMonthBtn");
+      const showTopMonth = !isPers && ["home", "fiscal", "calendar", "reports"].includes(state.view);
+      if (topMonthBtn) topMonthBtn.classList.toggle("hidden", !showTopMonth);
       const showBizTop = !isPers && (state.view === "incomes" || state.view === "expenses");
       if (btnUp) btnUp.classList.toggle("hidden", !showBizTop);
       if (btnNew) {
@@ -1095,7 +1306,6 @@
       const txt = document.getElementById("syncText");
       const lbl = document.getElementById("userLabel");
       const ava = document.getElementById("userAva");
-      const pill = document.getElementById("envPill");
       const acts = document.getElementById("accountActions");
 
       if (state.session && state.session.user) {
@@ -1104,16 +1314,12 @@
         ava.textContent = initials(state.vault.userName || email.split("@")[0]);
         dot.className = "dot-live " + (state.syncStatus === "synced" ? "ok" : (state.syncStatus === "error" ? "err" : ""));
         txt.textContent = state.syncStatus === "syncing" ? "Sincronizando…" : (state.syncStatus === "synced" ? "Enlazado · Cuenta FlujoMX" : "Error de conexión");
-        pill.textContent = "Conectado · Sincronizado con tu app Android";
-        pill.className = "status-pill ok";
         acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button class="btn btn-rose btn-sm" onclick="signOut()">Salir</button></div>`;
       } else {
         lbl.textContent = "Modo Demo";
         ava.textContent = "DM";
         dot.className = "dot-live";
         txt.textContent = "Sin enlazar";
-        pill.textContent = "Modo Demo · Inicia sesión para ver tus datos";
-        pill.className = "status-pill";
         acts.innerHTML = `<button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>`;
       }
     }
@@ -1789,19 +1995,40 @@
       `;
     }
 
+    function toggleRepRel(id) {
+      if (!state.expandedRepIds) state.expandedRepIds = {};
+      state.expandedRepIds[id] = !state.expandedRepIds[id];
+      render();
+    }
     function viewIncomes() {
       const all = state.vault.business.incomeEntries || [];
-      let list = all.filter(i => state.filterInc === "pending" ? i.status === "pending" : (state.filterInc === "month" ? getMk(i.paidDateIso || i.issueDateIso) === state.monthKey : true));
+      const inSelectedMonth = (i) => {
+        if (getMk(i.paidDateIso || i.issueDateIso) === state.monthKey) return true;
+        if (getMk(i.issueDateIso) === state.monthKey) return true;
+        if (Array.isArray(i.repPayments) && i.repPayments.some(rp => getMk(rp.fechaPagoIso) === state.monthKey)) return true;
+        return false;
+      };
+      let list = all.filter(i => {
+        if (state.filterInc === "pending") return i.status === "pending";
+        if (state.filterInc === "pue") return (i.paymentMethod || "PUE").toUpperCase() === "PUE" && inSelectedMonth(i);
+        if (state.filterInc === "month") return inSelectedMonth(i);
+        return true;
+      });
       if (state.searchInc.trim()) {
         const q = state.searchInc.toLowerCase();
-        list = list.filter(i => `${i.concept} ${i.clientName} ${i.uuid}`.toLowerCase().includes(q));
+        list = list.filter(i => `${i.concept} ${i.clientName} ${i.uuid} ${(i.repPayments||[]).map(r=>r.repUuid||"").join(" ")}`.toLowerCase().includes(q));
       }
       return `
         <div class="card">
           <div class="toolbar">
-            <input class="search" placeholder="Buscar factura, cliente o UUID..." value="${esc(state.searchInc)}" oninput="state.searchInc=this.value;render()" />
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0;">
+              <input class="search" placeholder="Buscar factura, cliente o UUID..." value="${esc(state.searchInc)}" oninput="state.searchInc=this.value;render()" />
+              <button type="button" class="cal-trigger num" onclick="openMonthCalendar()" title="Filtrar por mes">
+                <span>📅</span><span>${fmtMonth(state.monthKey)}</span><span style="opacity:.6;font-size:11px;">▾</span>
+              </button>
+            </div>
             <div class="chips">
-              ${[["all","Todas"],["month","Este mes"],["pending","PPD por cobrar"]].map(([k,l]) => `<button class="chip ${state.filterInc===k?'active':''}" onclick="state.filterInc='${k}';render()">${l}</button>`).join("")}
+              ${[["month","Este mes"],["pue","PUE"],["pending","PPD por cobrar"],["all","Todas"]].map(([k,l]) => `<button class="chip ${state.filterInc===k?'active':''}" onclick="state.filterInc='${k}';render()">${l}</button>`).join("")}
               <button class="btn btn-sm" onclick="exportInc()">↓ CSV</button>
             </div>
           </div>
@@ -1809,11 +2036,25 @@
             <table>
               <thead><tr><th>Fecha</th><th>Concepto</th><th>Estatus</th><th>IVA</th><th class="r">Subtotal</th><th class="r">Retenciones</th><th class="r">Neto</th><th class="r"></th></tr></thead>
               <tbody>
-                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Sin facturas en este filtro.</td></tr>` : list.map(i => `
+                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Sin facturas en este filtro (${fmtMonth(state.monthKey)}).</td></tr>` : list.map(i => {
+                  const reps = Array.isArray(i.repPayments) ? i.repPayments : [];
+                  const isPpd = (i.paymentMethod || "PUE").toUpperCase() === "PPD" || reps.length > 0;
+                  const isExp = Boolean(state.expandedRepIds && state.expandedRepIds[i.id]);
+                  const paidSum = reps.reduce((a, r) => a + (Number(r.impPagado) || 0), 0);
+                  const remain = Math.max(0, (Number(i.netCents) || 0) - paidSum);
+                  return `
                   <tr>
                     <td class="num">${fmtDate(i.issueDateIso || i.paidDateIso)}</td>
-                    <td><strong>${esc(i.concept)}</strong><div class="sub-line">${esc(i.clientName || "Público")} · ${(i.clientType || "pf").toUpperCase()}</div></td>
-                    <td><span class="tag ${i.status==='pending'?'t-warn':'t-ok'}">${i.paymentMethod || "PUE"} · ${i.status==='pending'?'Por cobrar':'Cobrada'}</span></td>
+                    <td>
+                      <strong>${esc(i.concept)}</strong>
+                      <div class="sub-line">${esc(i.clientName || "Público")} · ${(i.clientType || "pf").toUpperCase()}${i.uuid ? ` · ${esc(i.uuid.slice(0,8))}` : ""}</div>
+                    </td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="tag ${i.status==='pending'?'t-warn':'t-ok'}">${i.paymentMethod || "PUE"} · ${i.status==='pending'?'Por cobrar':'Cobrada'}</span>
+                        ${isPpd ? `<button type="button" class="chip" style="padding:3px 9px;font-size:11px;" onclick="toggleRepRel('${i.id}')">${reps.length > 0 ? `${reps.length} REP${reps.length>1?'s':''}` : 'Sin REP'} ${isExp ? '▴' : '▾'}</button>` : ""}
+                      </div>
+                    </td>
                     <td><span class="tag t-mut">${i.ivaMode==='exempt'?'Exento':(i.ivaMode==='0'?'0%':(i.ivaMode==='8'?'8%':'16%'))}</span></td>
                     <td class="r num">${fmt(i.subtotalCents || 0)}</td>
                     <td class="r num" style="color:var(--muted);">-${fmt((i.retIsrCents||0) + (i.retIvaCents||0))}</td>
@@ -1824,7 +2065,29 @@
                       <button class="btn btn-rose btn-sm" onclick="delInc('${i.id}')">Borrar</button>
                     </td>
                   </tr>
-                `).join("")}
+                  ${isPpd && isExp ? `
+                  <tr>
+                    <td colspan="8" style="padding:6px 10px 14px;background:transparent;">
+                      <div class="rep-rel-box">
+                        <div style="font-weight:800;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Relación de comprobantes PPD + Complementos de Pago (REP 2.0)</div>
+                        <div class="rep-rel-item">
+                          <div><span class="tag t-info">Factura original PPD</span> <strong style="margin-left:6px;">Emitida ${fmtDate(i.issueDateIso)}</strong>${i.uuid ? ` <span style="color:var(--muted);">· UUID ${esc(i.uuid.slice(0,13))}…</span>` : ""}</div>
+                          <strong class="num">${fmt(i.netCents || 0)}</strong>
+                        </div>
+                        ${reps.length === 0 ? `<div class="rep-rel-item"><span style="color:var(--muted);">Aún no hay Complementos de Pago (Tipo P) ligados. Al subir el XML del REP, se enlaza automáticamente aquí.</span><span class="tag t-warn">Pendiente</span></div>` : reps.map((rp, idx) => `
+                          <div class="rep-rel-item">
+                            <div><span class="tag t-ok">REP #${idx + 1}</span> <strong style="margin-left:6px;">Pagado ${fmtDate(rp.fechaPagoIso)}</strong>${rp.repUuid ? ` <span style="color:var(--muted);">· UUID ${esc(String(rp.repUuid).slice(0,13))}…</span>` : ""}</div>
+                            <strong class="num c-emerald">+${fmt(rp.impPagado || 0)}</strong>
+                          </div>
+                        `).join("")}
+                        <div class="rep-rel-item" style="font-weight:700;">
+                          <span>${remain <= 100 && i.status === 'paid' ? '✓ Factura liquidada al 100%' : 'Saldo pendiente por cobrar'}</span>
+                          <span class="num ${remain <= 100 && i.status === 'paid' ? 'c-emerald' : 'c-amber'}">${remain <= 100 && i.status === 'paid' ? '$0.00' : fmt(remain)}</span>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>` : ""}`;
+                }).join("")}
               </tbody>
             </table>
           </div>
@@ -1839,7 +2102,7 @@
       return `
         <div class="card">
           <div class="card-head">
-            <div><h2 class="card-h">Gastos · ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Total <strong class="num">${fmt(bs.totExp)}</strong> · IVA acreditable <strong class="num">${fmt(bs.ivaAcred)}</strong></div></div>
+            <div><h2 class="card-h" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>Gastos ·</span><button type="button" class="cal-trigger-inline num" onclick="openMonthCalendar()" title="Cambiar mes">📅 ${fmtMonth(state.monthKey)} <span style="opacity:.6;font-size:11px;">▾</span></button></h2><div class="card-sub">Total <strong class="num">${fmt(bs.totExp)}</strong> · IVA acreditable <strong class="num">${fmt(bs.ivaAcred)}</strong></div></div>
             <div style="display:flex;gap:8px;"><button class="btn btn-sm" onclick="exportExp()">↓ CSV</button></div>
           </div>
           <div class="toolbar">
