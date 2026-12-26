@@ -2460,22 +2460,30 @@
           ` : ""}
 
           ${bs.dedExpenses.length === 0 ? `<div class="card-sub" style="padding:6px 0;">Sin gastos deducibles CFDI registrados en ${fmtMonth(state.monthKey)}.</div>` : `
-            <div class="feed" style="margin-bottom:10px;">
-              ${bs.dedExpenses.map(e => {
-                const grp = e.expenseGroup === "proveedor" ? `Proveedor · ${e.cfdiUse || "G01"}` : (e.expenseGroup === "inversion" ? `Equipo · ${e.cfdiUse || "I04"}` : "Operativo");
-                const isExp = Boolean(state.expandedExpIds && state.expandedExpIds[e.id]);
-                return `
-                  <div class="feed-row" style="cursor:pointer;" onclick="toggleExpDetail('${e.id}')">
-                    <div class="feed-ava ava-exp">${initials(e.label)}</div>
-                    <div class="feed-main">
-                      <div class="feed-title">${esc(e.label)} <span style="font-size:11px;color:var(--muted);">${isExp ? '▴' : '▾'}</span></div>
-                      <div class="feed-meta">${esc(grp)} · ${fmtDate(e.paidDateIso || e.dateIso)} · IVA ${fmt(typeof e.ivaCents==='number'?e.ivaCents:Math.max(0,(e.amount||0)-Math.round((e.amount||0)/1.16)))}</div>
-                    </div>
-                    <div class="feed-right"><div class="feed-amt num">${fmt(e.amount)}</div></div>
-                  </div>
-                  ${isExp ? `<div style="padding:4px 4px 12px;">${renderExpenseDetailBox(e)}</div>` : ""}
-                `;
-              }).join("")}
+            <div style="border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-bottom:10px;">
+              <button type="button" onclick="state.showFiscalExpList=!state.showFiscalExpList;render()" style="width:100%;padding:12px 15px;border:none;background:var(--sub);display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13px;cursor:pointer;text-align:left;">
+                <span>Ver egresos CFDI (${bs.dedExpenses.length})</span>
+                <span style="color:var(--muted);">${state.showFiscalExpList ? '▴' : '▾'}</span>
+              </button>
+              ${state.showFiscalExpList ? `
+                <div class="feed" style="padding:4px 10px 8px;">
+                  ${bs.dedExpenses.map(e => {
+                    const grp = e.expenseGroup === "proveedor" ? `Proveedor · ${e.cfdiUse || "G01"}` : (e.expenseGroup === "inversion" ? `Equipo · ${e.cfdiUse || "I04"}` : "Operativo");
+                    const isExp = Boolean(state.expandedExpIds && state.expandedExpIds[e.id]);
+                    return `
+                      <div class="feed-row" style="cursor:pointer;" onclick="toggleExpDetail('${e.id}')">
+                        <div class="feed-ava ava-exp">${initials(e.label)}</div>
+                        <div class="feed-main">
+                          <div class="feed-title">${esc(e.label)} <span style="font-size:11px;color:var(--muted);">${isExp ? '▴' : '▾'}</span></div>
+                          <div class="feed-meta">${esc(grp)} · ${fmtDate(e.paidDateIso || e.dateIso)} · IVA ${fmt(typeof e.ivaCents==='number'?e.ivaCents:Math.max(0,(e.amount||0)-Math.round((e.amount||0)/1.16)))}</div>
+                        </div>
+                        <div class="feed-right"><div class="feed-amt num">${fmt(e.amount)}</div></div>
+                      </div>
+                      ${isExp ? `<div style="padding:4px 4px 12px;">${renderExpenseDetailBox(e)}</div>` : ""}
+                    `;
+                  }).join("")}
+                </div>
+              ` : ""}
             </div>
           `}
 
