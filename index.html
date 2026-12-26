@@ -758,6 +758,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10"/><path d="M9 21V10"/><path d="M15 21V10"/><path d="M19 21V10"/><path d="M12 3 2 8h20L12 3z"/></svg>
           Apartado SAT
         </button>
+        <button type="button" class="nav-item" onclick="toggleSidebar(false);openLaborModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Configuración
+        </button>
       </nav>
 
       <nav class="nav-section">
@@ -913,6 +917,10 @@
       expandedRepIds: {},
       searchExp: "",
       filterExp: "all",
+      searchPersDed: "",
+      filterPersDed: "all",
+      expandedPayIds: {},
+      expandedPersDedIds: {},
       session: null,
       hydratedUid: "",
       syncStatus: "demo",
@@ -957,12 +965,22 @@
       try { localStorage.setItem("flujomx_web_dark", state.dark ? "1" : "0"); } catch {}
     }
 
-    // ======= CALENDARIO SELECTOR DE MES ESTILO APP FLUJO MX =======
-    const _calState = { year: NOW.getFullYear(), view: "months", yearBase: Math.floor(NOW.getFullYear() / 12) * 12 };
+    // ======= CALENDARIO SELECTOR DE MES / AÑO ESTILO APP FLUJO MX =======
+    const _calState = { mode: "month", year: NOW.getFullYear(), view: "months", yearBase: Math.floor(NOW.getFullYear() / 12) * 12 };
     function openMonthCalendar() {
       const [y] = state.monthKey.split("-").map(Number);
+      _calState.mode = "month";
       _calState.year = y || NOW.getFullYear();
       _calState.view = "months";
+      _calState.yearBase = Math.floor(_calState.year / 12) * 12;
+      renderMonthCalendar();
+      document.getElementById("fmxCalBg")?.classList.add("open");
+    }
+    function openYearCalendar() {
+      const y = getPersonalTaxYear();
+      _calState.mode = "year";
+      _calState.year = y || NOW.getFullYear();
+      _calState.view = "years";
       _calState.yearBase = Math.floor(_calState.year / 12) * 12;
       renderMonthCalendar();
       document.getElementById("fmxCalBg")?.classList.add("open");
@@ -976,6 +994,7 @@
       renderMonthCalendar();
     }
     function calToggleView() {
+      if (_calState.mode === "year") return;
       if (_calState.view === "months") {
         _calState.yearBase = Math.floor(_calState.year / 12) * 12;
         _calState.view = "years";
@@ -990,11 +1009,23 @@
       render();
     }
     function calPickYear(y) {
+      if (_calState.mode === "year") {
+        state.personalTaxYear = Math.max(2020, Math.min(2035, Number(y) || NOW.getFullYear()));
+        closeMonthCalendar();
+        render();
+        return;
+      }
       _calState.year = y;
       _calState.view = "months";
       renderMonthCalendar();
     }
     function calPickToday() {
+      if (_calState.mode === "year") {
+        state.personalTaxYear = NOW.getFullYear();
+        closeMonthCalendar();
+        render();
+        return;
+      }
       state.monthKey = CURRENT_MK;
       closeMonthCalendar();
       render();
@@ -1004,6 +1035,7 @@
       if (!card) return;
       const [selY, selM] = state.monthKey.split("-").map(Number);
       const [nowY, nowM] = CURRENT_MK.split("-").map(Number);
+      const activeY = _calState.mode === "year" ? getPersonalTaxYear() : selY;
       const title = _calState.view === "months"
         ? `${_calState.year} ▾`
         : `${_calState.yearBase} – ${_calState.yearBase + 11}`;
@@ -1022,9 +1054,9 @@
       } else {
         const yrs = Array.from({ length: 12 }, (_, i) => _calState.yearBase + i);
         body = `
-          <div class="fmx-cal-hint">Selecciona un año</div>
+          <div class="fmx-cal-hint">${_calState.mode === "year" ? "Selecciona el ejercicio fiscal" : "Selecciona un año"}</div>
           <div class="fmx-cal-grid">
-            ${yrs.map(y => `<button type="button" class="fmx-cal-pick ${y === selY ? 'sel' : (y === nowY ? 'now' : '')}" onclick="calPickYear(${y})">${y}</button>`).join("")}
+            ${yrs.map(y => `<button type="button" class="fmx-cal-pick ${y === activeY ? 'sel' : (y === nowY ? 'now' : '')}" onclick="calPickYear(${y})">${y}</button>`).join("")}
           </div>`;
       }
       card.innerHTML = `
@@ -1035,7 +1067,7 @@
         </div>
         <div class="fmx-cal-body">${body}</div>
         <div class="fmx-cal-ftr">
-          <button type="button" class="fmx-cal-btn" onclick="calPickToday()">Mes actual</button>
+          <button type="button" class="fmx-cal-btn" onclick="calPickToday()">${_calState.mode === "year" ? "Año actual" : "Mes actual"}</button>
           <button type="button" class="fmx-cal-close" onclick="closeMonthCalendar()">Cerrar</button>
         </div>
       `;
@@ -1099,10 +1131,21 @@
       if (persSec) persSec.classList.toggle("hidden", !isPers);
       if (sec2Lbl) sec2Lbl.textContent = "Más";
       const topMonthBtn = document.getElementById("topMonthBtn");
-      const showTopMonth = !isPers && ["home", "fiscal", "calendar", "reports"].includes(state.view);
-      if (topMonthBtn) topMonthBtn.classList.toggle("hidden", !showTopMonth);
+      const isPersYearView = isPers && ["p_payroll", "p_expenses", "p_fiscal"].includes(state.view);
+      const showTopMonth = isPers
+        ? ["p_incomes", "personal", "p_payroll", "p_expenses", "p_fiscal", "calendar", "reports"].includes(state.view)
+        : ["home", "fiscal", "calendar", "reports"].includes(state.view);
+      if (topMonthBtn) {
+        topMonthBtn.classList.toggle("hidden", !showTopMonth);
+        topMonthBtn.onclick = isPersYearView ? () => openYearCalendar() : () => openMonthCalendar();
+        topMonthBtn.title = isPersYearView ? "Cambiar ejercicio fiscal" : "Cambiar mes";
+      }
       const showBizTop = !isPers && (state.view === "incomes" || state.view === "expenses");
-      if (btnUp) btnUp.classList.toggle("hidden", !showBizTop);
+      const showPersXml = isPers && (state.view === "p_payroll" || state.view === "p_expenses");
+      if (btnUp) {
+        btnUp.classList.toggle("hidden", !(showBizTop || showPersXml));
+        btnUp.onclick = showPersXml ? () => triggerPersonalXmlUpload() : () => triggerXmlUpload();
+      }
       if (btnNew) {
         btnNew.classList.toggle("hidden", !showBizTop);
         if (state.view === "expenses") {
@@ -1866,7 +1909,8 @@
         personal: "Ingresos", calendar: "Calendario", reports: "Reportes y Contador"
       };
       document.getElementById("pageTitle").textContent = titles[state.view] || "FlujoMX";
-      document.getElementById("monthLabel").textContent = fmtMonth(state.monthKey);
+      const isPersYearView = (state.vault.workspace || "business") === "personal" && ["p_payroll", "p_expenses", "p_fiscal"].includes(state.view);
+      document.getElementById("monthLabel").textContent = isPersYearView ? String(getPersonalTaxYear()) : fmtMonth(state.monthKey);
       document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
       _bizRawCache = new Map();
       const isBizWs = (state.vault.workspace || "business") === "business";
@@ -3895,6 +3939,7 @@
     // ======= MODO PERSONAL · CONTABILIDAD ASALARIADO (605) =======
     const UMA_2026_CENTS = 11731;
     const UMA_DAILY_BY_YEAR = { 2023: 10374, 2024: 10857, 2025: 11314, 2026: 11731 };
+    const SMG_DAILY_BY_YEAR = { 2023: 20744, 2024: 24893, 2025: 27880, 2026: 31504 };
     const D01_LENTES_CAP_CENTS = 250000;
     const D10_EDU_CAPS_CENTS = { Preescolar: 1420000, Primaria: 1290000, Secundaria: 1990000, Profesional: 1710000, Bachillerato: 2450000 };
     const D_USE_LABELS = {
@@ -3909,15 +3954,36 @@
       D09: "D09 · Depósitos cuentas ahorro / pensiones",
       D10: "D10 · Colegiaturas (IEDU)"
     };
+    const LFT_VAC_TABLE = [
+      { label: "Año 1", minY: 0, maxY: 1, days: 12 },
+      { label: "Año 2", minY: 2, maxY: 2, days: 14 },
+      { label: "Año 3", minY: 3, maxY: 3, days: 16 },
+      { label: "Año 4", minY: 4, maxY: 4, days: 18 },
+      { label: "Año 5", minY: 5, maxY: 5, days: 20 },
+      { label: "Años 6 a 10", minY: 6, maxY: 10, days: 22 },
+      { label: "Años 11 a 15", minY: 11, maxY: 15, days: 24 },
+      { label: "Años 16 a 20", minY: 16, maxY: 20, days: 26 },
+      { label: "Años 21 a 25", minY: 21, maxY: 25, days: 28 },
+      { label: "Años 26 a 30", minY: 26, maxY: 30, days: 30 }
+    ];
     function getPersonalTaxYear() {
       if (!state.personalTaxYear) state.personalTaxYear = Number(state.monthKey.slice(0, 4)) || NOW.getFullYear();
       return state.personalTaxYear;
     }
     function shiftPersonalTaxYearWeb(delta) {
-      state.personalTaxYear = Math.max(2023, Math.min(2030, getPersonalTaxYear() + delta));
+      state.personalTaxYear = Math.max(2020, Math.min(2035, getPersonalTaxYear() + delta));
       render();
     }
     function triggerPersonalXmlUpload() { document.getElementById("pXmlFileInput")?.click(); }
+    function normalizeIeduLevel(raw) {
+      const s = String(raw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (s.includes("preescolar")) return "Preescolar";
+      if (s.includes("primaria")) return "Primaria";
+      if (s.includes("secundaria")) return "Secundaria";
+      if (s.includes("profesional")) return "Profesional";
+      if (s.includes("bachillerato") || s.includes("preparatoria")) return "Bachillerato";
+      return "Bachillerato";
+    }
     function getLftVacDays(years) {
       const y = Math.floor(years);
       if (y < 1) return 12;
@@ -3928,8 +3994,10 @@
       if (y === 5) return 20;
       return 22 + Math.floor((y - 6) / 5) * 2;
     }
-    function computeLaborBenefitsWeb() {
+    function computeLaborBenefitsWeb(yearOpt) {
       const v = state.vault;
+      const yr = Number(yearOpt || getPersonalTaxYear());
+      const umaDaily = UMA_DAILY_BY_YEAR[yr] || UMA_DAILY_BY_YEAR[2026];
       if (!v.laborBenefits || typeof v.laborBenefits !== "object") {
         v.laborBenefits = { hireDateIso: "", dailyGrossOverrideCents: 0, aguinaldoDays: 15, primaPct: 25 };
       }
@@ -3952,26 +4020,45 @@
       const agDays = Math.max(15, Number(lb.aguinaldoDays) || 15);
       const primaPct = Math.max(25, Number(lb.primaPct) || 25);
       const vacDays = getLftVacDays(yearsWorked);
+      const completedYears = Math.floor(yearsWorked);
+      const nextAnniversaryYears = Math.max(1, completedYears + 1);
+      const nextVacDays = getLftVacDays(nextAnniversaryYears);
       const aguinaldoBruto = Math.round(dailyGross * agDays * (daysThisYear / 365));
-      const agExento = Math.min(aguinaldoBruto, 30 * UMA_2026_CENTS);
+      const agExento = Math.min(aguinaldoBruto, 30 * umaDaily);
       const agGravado = Math.max(0, aguinaldoBruto - agExento);
       const primaBruta = Math.round(dailyGross * vacDays * (primaPct / 100));
-      const primaExenta = Math.min(primaBruta, 15 * UMA_2026_CENTS);
+      const primaExenta = Math.min(primaBruta, 15 * umaDaily);
       const primaGravada = Math.max(0, primaBruta - primaExenta);
-      return { lb, dailyGross, yearsWorked, daysThisYear, agDays, primaPct, vacDays, aguinaldoBruto, agExento, agGravado, primaBruta, primaExenta, primaGravada };
+      const monthlyRef = dailyGross * 30;
+      const marginalRate = monthlyRef > 0 ? (calcAnexo8(monthlyRef, yr).rate || 0) : 0;
+      const agIsrEst = agGravado > 0 ? satRound(Math.round(agGravado * marginalRate)) : 0;
+      const agNetoEst = Math.max(0, aguinaldoBruto - agIsrEst);
+      const primaIsrEst = primaGravada > 0 ? satRound(Math.round(primaGravada * marginalRate)) : 0;
+      const primaNetoEst = Math.max(0, primaBruta - primaIsrEst);
+      return {
+        year: yr, umaDaily, lb, dailyGross, yearsWorked, completedYears, daysThisYear,
+        agDays, primaPct, vacDays, nextAnniversaryYears, nextVacDays, marginalRate,
+        aguinaldoBruto, agExento, agGravado, agIsrEst, agNetoEst,
+        primaBruta, primaExenta, primaGravada, primaIsrEst, primaNetoEst
+      };
     }
-    function computeAnnualIsr2026(baseCents) {
+    function computeAnnualIsr(baseCents, yr = 2026) {
       if (baseCents <= 0) return 0;
+      const tbl = Number(yr) >= 2026 ? ANEXO8_MONTHLY_2026 : ANEXO8_MONTHLY_2025;
       const monthlyPesos = (baseCents / 12) / 100;
-      const b = ANEXO8_MONTHLY_2026.find(x => monthlyPesos >= x.low && monthlyPesos <= x.high) || ANEXO8_MONTHLY_2026[ANEXO8_MONTHLY_2026.length - 1];
-      const monthlyIsrCents = Math.round((b.fixed + Math.max(0, monthlyPesos - b.low) * b.pct) * 100);
-      return monthlyIsrCents * 12;
+      const b = tbl.find(x => monthlyPesos >= x.low && monthlyPesos <= x.high) || tbl[tbl.length - 1];
+      const annualIsrCents = Math.round((b.fixed + Math.max(0, monthlyPesos - b.low) * b.pct) * 12 * 100);
+      return satRound(annualIsrCents);
     }
     function computePersonalAnnualWeb(yearOpt) {
       const v = state.vault;
       const yr = Number(yearOpt || getPersonalTaxYear());
-      const payrolls = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : []).filter(p => Number(p.year || (p.payDateIso||"").slice(0,4)) === yr);
-      const dedsAll = (Array.isArray(v.personalDedXmls) ? v.personalDedXmls : []).filter(d => Number(d.year || (d.dateIso||"").slice(0,4)) === yr);
+      const payrolls = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : [])
+        .filter(p => Number(p.year || (p.payDateIso||"").slice(0,4)) === yr)
+        .sort((a, b) => String(b.payDateIso || "").localeCompare(String(a.payDateIso || "")));
+      const dedsAll = (Array.isArray(v.personalDedXmls) ? v.personalDedXmls : [])
+        .filter(d => Number(d.year || (d.dateIso||"").slice(0,4)) === yr)
+        .sort((a, b) => String(b.dateIso || "").localeCompare(String(a.dateIso || "")));
       const hasRealPayroll = payrolls.length > 0;
       let annualGravadoCents = 0, annualExentoCents = 0, annualIsrRetCents = 0, annualSubsidioCents = 0;
       if (hasRealPayroll) {
@@ -3998,7 +4085,7 @@
         else if (d.cfdiUse === "D03") d03 += amt;
         else if (d.cfdiUse === "D04") d04 += amt;
         else if (d.cfdiUse === "D10") {
-          const lvl = d.eduLevel || "Bachillerato";
+          const lvl = normalizeIeduLevel(d.eduLevel || "Bachillerato");
           const k = `${(d.eduCurp||"").toUpperCase()}|${lvl}`;
           const prev = d10Map.get(k) || { lvl, sum: 0 };
           prev.sum += amt; d10Map.set(k, prev);
@@ -4018,13 +4105,14 @@
       const d06Eligible = Math.min(d06, d06Cap);
       const totalEligibleDeds = generalEligible + d06Eligible + d10Eligible;
       const baseAnual = Math.max(0, annualGravadoCents - totalEligibleDeds);
-      const oneSmgAnnual = 31504 * 365;
+      const smgDaily = SMG_DAILY_BY_YEAR[yr] || SMG_DAILY_BY_YEAR[2026];
+      const oneSmgAnnual = smgDaily * 365;
       const isOneSmgExempt = annualGravadoCents > 0 && annualGravadoCents <= oneSmgAnnual && annualIsrRetCents === 0;
-      const isrAnualBruto = isOneSmgExempt ? 0 : computeAnnualIsr2026(baseAnual);
-      const isrAnualNeto = isOneSmgExempt ? 0 : Math.max(0, isrAnualBruto - annualSubsidioCents);
-      const diff = annualIsrRetCents - isrAnualNeto;
+      const isrAnualBruto = isOneSmgExempt ? 0 : computeAnnualIsr(baseAnual, yr);
+      const isrAnualNeto = isOneSmgExempt ? 0 : Math.max(0, satRound(isrAnualBruto - satRound(annualSubsidioCents)));
+      const diff = satRound(annualIsrRetCents) - isrAnualNeto;
       return {
-        year: yr, hasRealPayroll, payrolls, validDeds, nonDedItems,
+        year: yr, tariffYear: yr >= 2026 ? 2026 : 2025, hasRealPayroll, payrolls, dedsAll, validDeds, nonDedItems,
         annualGravadoCents, annualExentoCents, annualIsrRetCents, annualSubsidioCents,
         generalCap, generalSum, generalEligible, d06Cap, d06Eligible, d10Eligible,
         totalEligibleDeds, capPct: generalCap > 0 ? Math.min(100, Math.round(generalSum / generalCap * 100)) : 0,
@@ -4041,7 +4129,7 @@
       if (!Array.isArray(v.personalPayrollXmls)) v.personalPayrollXmls = [];
       if (!Array.isArray(v.personalDedXmls)) v.personalDedXmls = [];
       const dp = new DOMParser();
-      let payOk = 0, dedOk = 0, skip = 0;
+      let payOk = 0, dedOk = 0, replaced = 0, skip = 0;
       const expanded = await expandUploadedXmlFiles(files);
       for (const f of expanded) {
         try {
@@ -4057,11 +4145,25 @@
           const yr = parseInt(fecha.slice(0, 4), 10) || NOW.getFullYear();
           const emisor = nodes.find(n => n.localName === "Emisor");
           const receptor = nodes.find(n => n.localName === "Receptor");
+
+          // Sustitución de CFDI previos (TipoRelacion="04")
+          const replaces = [];
+          nodes.filter(n => n.localName === "CfdiRelacionados" && n.getAttribute("TipoRelacion") === "04").forEach(rel => {
+            Array.from(rel.getElementsByTagName("*")).filter(c => c.localName === "CfdiRelacionado").forEach(u => {
+              const uv = (u.getAttribute("UUID") || "").toUpperCase();
+              if (uv) replaces.push(uv);
+            });
+          });
+
           if (tipo === "N") {
             if (uuid && v.personalPayrollXmls.some(p => (p.uuid || "").toUpperCase() === uuid)) { skip++; continue; }
+            if (replaces.length) {
+              const before = v.personalPayrollXmls.length;
+              v.personalPayrollXmls = v.personalPayrollXmls.filter(p => !replaces.includes((p.uuid || "").toUpperCase()));
+              replaced += Math.max(0, before - v.personalPayrollXmls.length);
+            }
             const nom = nodes.find(n => n.localName === "Nomina");
             const percs = nodes.find(n => n.localName === "Percepciones");
-            const deds = nodes.find(n => n.localName === "Deducciones");
             const recN = nodes.find(n => n.localName === "Receptor" && n.parentElement === nom);
             const grav = Math.round((parseFloat(percs?.getAttribute("TotalGravado")) || 0) * 100);
             const exen = Math.round((parseFloat(percs?.getAttribute("TotalExento")) || 0) * 100);
@@ -4075,13 +4177,14 @@
               subC += Math.round((parseFloat(s.getAttribute("SubsidioCausado")) || 0) * 100);
             });
             const totNet = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
-            const dailyW = Math.round((parseFloat(recN?.getAttribute("SalarioDiarioIntegrado")) || 0) * 100);
+            const dailyW = Math.round((parseFloat(recN?.getAttribute("SalarioDiarioIntegrado")) || parseFloat(recN?.getAttribute("SalarioBaseCotApor")) || 0) * 100);
             const payDate = (nom?.getAttribute("FechaPago") || fecha).slice(0, 10);
             v.personalPayrollXmls.unshift({
               id: "pxml_" + Date.now() + Math.random().toString(36).slice(2,5),
               uuid, year: parseInt(payDate.slice(0,4),10) || yr, payDateIso: payDate,
               periodLabel: `${nom?.getAttribute("FechaInicialPago")||""} → ${nom?.getAttribute("FechaFinalPago")||""}`.trim(),
               employer: (emisor?.getAttribute("Nombre") || "Patrón").slice(0, 40),
+              employerRfc: (emisor?.getAttribute("Rfc") || "").toUpperCase(),
               gravadoCents: grav, exentoCents: exen, imssCents: imss, isrRetCents: isrRet,
               subsidioCausadoCents: subC, netCents: totNet, dailyWageCents: dailyW
             });
@@ -4090,19 +4193,30 @@
             if (uuid && v.personalDedXmls.some(d => (d.uuid || "").toUpperCase() === uuid)) { skip++; continue; }
             const uso = (receptor?.getAttribute("UsoCFDI") || "").toUpperCase();
             if (!uso.startsWith("D")) { skip++; continue; }
+            if (replaces.length) {
+              const before = v.personalDedXmls.length;
+              v.personalDedXmls = v.personalDedXmls.filter(d => !replaces.includes((d.uuid || "").toUpperCase()));
+              replaced += Math.max(0, before - v.personalDedXmls.length);
+            }
             const forma = comp.getAttribute("FormaPago") || "03";
             const concepto = nodes.find(n => n.localName === "Concepto");
             const desc = (concepto?.getAttribute("Descripcion") || f.name).slice(0, 60);
             const emName = (emisor?.getAttribute("Nombre") || "").slice(0, 40);
+            const emRfc = (emisor?.getAttribute("Rfc") || "").toUpperCase();
             const tot = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
             const isCash = forma === "01";
             const isPharm = uso === "D01" && /farmacia|guadalajara|benavides|ahorro|similares|san pablo/i.test(emName) && !/hospital|cl[ií]nica|m[eé]dic/i.test(emName);
             const isLens = uso === "D01" && /lente|armaz[oó]n|[oó]ptic/i.test(`${desc} ${emName}`);
             const nonDed = isCash || isPharm;
+            const iedu = nodes.find(n => n.localName === "instEducativas");
+            const eduLevel = uso === "D10" ? normalizeIeduLevel(iedu?.getAttribute("nivelEducativo") || "") : "";
+            const eduCurp = uso === "D10" ? String(iedu?.getAttribute("CURP") || "").toUpperCase() : "";
+            const eduStudent = uso === "D10" ? String(iedu?.getAttribute("nombreAlumno") || "").slice(0, 48) : "";
             v.personalDedXmls.unshift({
               id: "pded_" + Date.now() + Math.random().toString(36).slice(2,5),
               uuid, year: yr, dateIso: fecha, cfdiUse: uso, formaPago: forma,
-              issuer: emName || "Proveedor", concept: desc, amountCents: tot,
+              issuer: emName || "Proveedor", issuerRfc: emRfc, concept: desc, amountCents: tot,
+              eduLevel, eduCurp, eduStudent,
               isOpticalLenses: isLens, isNonDeductible: nonDed,
               nonDedReason: isCash ? "Pagado en efectivo (Art. 151 LISR)" : (isPharm ? "Medicamento en farmacia no deducible (solo en hospital/clínica)" : "")
             });
@@ -4111,7 +4225,7 @@
         } catch { skip++; }
       }
       schedulePush(); render();
-      toast(`✓ ${payOk} nómina(s) · ${dedOk} deducción(es)${skip ? ` · ${skip} omitidos` : ""}`);
+      toast(`✓ ${payOk} nómina(s) · ${dedOk} deducción(es)${replaced ? ` · ${replaced} sustituido(s)` : ""}${skip ? ` · ${skip} omitidos` : ""}`);
     }
 
     function delPersonalPayroll(id) {
@@ -4121,6 +4235,70 @@
     function delPersonalDed(id) {
       state.vault.personalDedXmls = (state.vault.personalDedXmls || []).filter(d => d.id !== id);
       schedulePush(); render(); toast("Deducción eliminada");
+    }
+    function togglePayDetail(id) {
+      state.expandedPayIds[id] = !state.expandedPayIds[id];
+      render();
+    }
+    function togglePersDedDetail(id) {
+      state.expandedPersDedIds[id] = !state.expandedPersDedIds[id];
+      render();
+    }
+    function renderPayrollDetailBox(p) {
+      const totPerc = (Number(p.gravadoCents) || 0) + (Number(p.exentoCents) || 0);
+      return `
+        <div class="rep-rel-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-weight:800;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Desglose contable · Recibo de Nómina CFDI</span>
+            ${p.uuid ? `<button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11px;" onclick="event.stopPropagation();copyUuid('${esc(p.uuid)}')">📋 Copiar UUID</button>` : ""}
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Percepciones totales</div><strong class="num">${fmt(totPerc)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Gravado</div><strong class="num">${fmt(p.gravadoCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Exento</div><strong class="num">${fmt(p.exentoCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">IMSS</div><strong class="num">${fmt(p.imssCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">ISR retenido</div><strong class="num">${fmt(p.isrRetCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Subsidio causado</div><strong class="num c-emerald">${fmt(p.subsidioCausadoCents || 0)}</strong></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);">
+            <span>Patrón: <strong style="color:var(--text);">${esc(p.employer || "Patrón")}</strong>${p.employerRfc ? ` (${esc(p.employerRfc)})` : ""}</span>
+            <span>Pago: <strong class="num" style="color:var(--text);">${fmtDate(p.payDateIso)}</strong></span>
+            ${p.periodLabel ? `<span>Periodo: <strong style="color:var(--text);">${esc(p.periodLabel)}</strong></span>` : ""}
+            ${p.dailyWageCents ? `<span>SDI: <strong class="num" style="color:var(--text);">${fmt(p.dailyWageCents)}</strong></span>` : ""}
+            ${p.uuid ? `<span>UUID: <strong class="num" style="color:var(--text);">${esc(p.uuid)}</strong></span>` : ""}
+          </div>
+        </div>`;
+    }
+    function renderPersDedDetailBox(d) {
+      const fpLbl = FORMA_PAGO_LBL[d.formaPago] || (d.formaPago ? `Clave ${d.formaPago}` : "—");
+      const useLbl = D_USE_LABELS[d.cfdiUse] || d.cfdiUse || "—";
+      const capNote = d.cfdiUse === "D10"
+        ? `Colegiatura ${esc(d.eduLevel || "Bachillerato")} · Tope ${fmt(D10_EDU_CAPS_CENTS[normalizeIeduLevel(d.eduLevel || "Bachillerato")] || 2450000)}`
+        : (d.cfdiUse === "D06" ? "Tope independiente (10% ingresos / 5 UMAs)"
+          : (d.cfdiUse === "D01" && d.isOpticalLenses ? "Tope lentes ópticos $2,500"
+            : "Aplica al tope general (15% ingresos / 5 UMAs)"));
+      return `
+        <div class="rep-rel-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-weight:800;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Desglose contable · Deducción Personal CFDI</span>
+            ${d.uuid ? `<button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11px;" onclick="event.stopPropagation();copyUuid('${esc(d.uuid)}')">📋 Copiar UUID</button>` : ""}
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Monto total</div><strong class="num">${fmt(d.amountCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Uso CFDI</div><strong style="font-size:12px;">${esc(useLbl)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Forma de pago</div><strong style="font-size:12px;">${esc(fpLbl)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Estatus SAT</div><strong class="${d.isNonDeductible ? 'c-rose' : 'c-emerald'}" style="font-size:12px;">${d.isNonDeductible ? "No deducible" : "Deducible Art. 151"}</strong></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);">
+            <span>Emisor: <strong style="color:var(--text);">${esc(d.issuer || "Proveedor")}</strong>${d.issuerRfc ? ` (${esc(d.issuerRfc)})` : ""}</span>
+            <span>Fecha: <strong class="num" style="color:var(--text);">${fmtDate(d.dateIso)}</strong></span>
+            <span>Regla: <strong style="color:var(--text);">${capNote}</strong></span>
+            ${d.eduCurp ? `<span>CURP alumno: <strong class="num" style="color:var(--text);">${esc(d.eduCurp)}</strong></span>` : ""}
+            ${d.eduStudent ? `<span>Alumno: <strong style="color:var(--text);">${esc(d.eduStudent)}</strong></span>` : ""}
+            ${d.uuid ? `<span>UUID: <strong class="num" style="color:var(--text);">${esc(d.uuid)}</strong></span>` : ""}
+          </div>
+          ${d.isNonDeductible && d.nonDedReason ? `<div style="font-size:11.5px;color:var(--rose);font-weight:600;">⚠ ${esc(d.nonDedReason)}</div>` : ""}
+        </div>`;
     }
     function openLaborModal() {
       const { lb } = computeLaborBenefitsWeb();
@@ -4148,7 +4326,9 @@
     function viewPersonalIncomes() {
       const ps = persSum();
       const pa = computePersonalAnnualWeb();
-      const monthPays = (state.vault.personalPayrollXmls || []).filter(p => getMk(p.payDateIso) === state.monthKey);
+      const monthPays = (state.vault.personalPayrollXmls || [])
+        .filter(p => getMk(p.payDateIso) === state.monthKey)
+        .sort((a, b) => String(b.payDateIso || "").localeCompare(String(a.payDateIso || "")));
       return `
         <div class="grid-3">
           <div class="card card-tight">
@@ -4167,80 +4347,103 @@
             <div class="mini-kpi-sub">Asalariado · Régimen 605</div>
           </div>
         </div>
-        <div class="dropzone" onclick="triggerPersonalXmlUpload()">
-          <div>
-            <div style="font-weight:700;font-size:13.5px;">Subir XML de Nómina o Deducciones Personales</div>
-            <div class="card-sub">Lectura 100% local · Detecta recibos Tipo N y facturas D01–D10 (omite Tipo T)</div>
-          </div>
-          <button type="button" class="btn btn-dark btn-sm" onclick="event.stopPropagation();triggerPersonalXmlUpload()">Elegir XML</button>
-        </div>
         <div class="card">
           <div class="card-head">
-            <div><h2 class="card-h">Recibos de nómina en ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Sincronizados con tu app móvil</div></div>
+            <div><h2 class="card-h">Recibos de nómina en ${fmtMonth(state.monthKey)}</h2><div class="card-sub">Resumen mensual · Sube tus XML o .zip desde Nómina</div></div>
             <button class="btn btn-soft btn-sm" onclick="go('p_payroll')">Ver nómina y prestaciones →</button>
           </div>
           <div class="feed">
-            ${monthPays.length === 0 ? `<div class="card-sub" style="padding:12px 0;">Sin recibos XML en ${fmtMonth(state.monthKey)}. Sube tus XMLs de nómina arriba.</div>` : monthPays.map(p => `
-              <div class="feed-row">
-                <div class="feed-ava ava-inc">N</div>
-                <div class="feed-main"><div class="feed-title">${esc(p.employer || "Nómina")}</div><div class="feed-meta">${esc(p.periodLabel || fmtDate(p.payDateIso))} · ISR ret. ${fmt(p.isrRetCents||0)}</div></div>
-                <div class="feed-right"><div class="feed-amt num c-emerald">+${fmt(p.netCents || 0)}</div></div>
-              </div>
-            `).join("")}
+            ${monthPays.length === 0 ? `<div class="card-sub" style="padding:12px 0;">Sin recibos XML en ${fmtMonth(state.monthKey)}.</div>` : monthPays.map(p => {
+              const isExp = !!state.expandedPayIds[p.id];
+              return `
+                <div class="feed-row" style="cursor:pointer;" onclick="togglePayDetail('${p.id}')">
+                  <div class="feed-ava ava-inc">N</div>
+                  <div class="feed-main"><div class="feed-title">${esc(p.employer || "Nómina")} <span style="font-size:11px;color:var(--muted);">${isExp ? "▴" : "▾"}</span></div><div class="feed-meta">${esc(p.periodLabel || fmtDate(p.payDateIso))} · ISR ret. ${fmt(p.isrRetCents||0)}</div></div>
+                  <div class="feed-right"><div class="feed-amt num c-emerald">+${fmt(p.netCents || 0)}</div></div>
+                </div>
+                ${isExp ? `<div style="padding:4px 0 12px;">${renderPayrollDetailBox(p)}</div>` : ""}`;
+            }).join("")}
           </div>
         </div>
       `;
     }
 
     function viewPersonalPayroll() {
-      const lb = computeLaborBenefitsWeb();
       const pa = computePersonalAnnualWeb();
-      const list = state.vault.personalPayrollXmls || [];
+      const lb = computeLaborBenefitsWeb(pa.year);
+      const list = pa.payrolls;
+      const curY = Math.max(1, lb.completedYears || 1);
       return `
         <div class="card">
           <div class="card-head">
-            <div><h2 class="card-h">Prestaciones de Ley (LFT)</h2><div class="card-sub">${lb.lb.hireDateIso ? `Ingreso: ${fmtDate(lb.lb.hireDateIso)} · ${lb.yearsWorked.toFixed(1)} año(s)` : "Configura tu fecha de ingreso y salario diario"}</div></div>
-            <button class="btn btn-soft btn-sm" onclick="openLaborModal()">⚙ Configurar</button>
+            <div>
+              <h2 class="card-h">Prestaciones de Ley (LFT) · ${lb.year}</h2>
+              <div class="card-sub">${lb.lb.hireDateIso ? `Ingreso: ${fmtDate(lb.lb.hireDateIso)} · ${lb.yearsWorked.toFixed(1)} año(s) · UMA ${fmt(lb.umaDaily)}` : `Configura tu fecha de ingreso y salario diario en Configuración · UMA ${fmt(lb.umaDaily)}`}</div>
+            </div>
           </div>
           <div class="grid-3">
             <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
               <div class="mini-kpi-lbl">Salario diario bruto</div>
               <div class="mini-kpi-val num" style="font-size:20px;">${fmt(lb.dailyGross)}</div>
               <div class="mini-kpi-sub">Vacaciones LFT: <strong>${lb.vacDays} días</strong></div>
+              <div class="mini-kpi-sub" style="margin-top:2px;">Próximo aniversario (año ${lb.nextAnniversaryYears}): <strong>${lb.nextVacDays} días</strong></div>
             </div>
             <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
               <div class="mini-kpi-lbl">Aguinaldo (${lb.agDays} días)</div>
               <div class="mini-kpi-val num c-emerald" style="font-size:20px;">${fmt(lb.aguinaldoBruto)}</div>
               <div class="mini-kpi-sub">Exento ${fmt(lb.agExento)} · Gravado ${fmt(lb.agGravado)}</div>
+              <div class="mini-kpi-sub" style="margin-top:2px;">ISR est. ${fmt(lb.agIsrEst)} · Neto aprox. <strong class="num">${fmt(lb.agNetoEst)}</strong></div>
             </div>
             <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
               <div class="mini-kpi-lbl">Prima vacacional (${lb.primaPct}%)</div>
               <div class="mini-kpi-val num c-emerald" style="font-size:20px;">${fmt(lb.primaBruta)}</div>
               <div class="mini-kpi-sub">Exenta ${fmt(lb.primaExenta)} · Gravada ${fmt(lb.primaGravada)}</div>
+              <div class="mini-kpi-sub" style="margin-top:2px;">ISR est. ${fmt(lb.primaIsrEst)} · Neto aprox. <strong class="num">${fmt(lb.primaNetoEst)}</strong></div>
             </div>
           </div>
+          <details style="margin-top:12px;">
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);user-select:none;">Ver tabla LFT de vacaciones por antigüedad ▾</summary>
+            <div class="table-wrap" style="margin-top:8px;">
+              <table>
+                <thead><tr><th>Antigüedad</th><th class="r">Días de vacaciones</th><th class="r">Prima mínima (25%)</th></tr></thead>
+                <tbody>
+                  ${LFT_VAC_TABLE.map(row => {
+                    const isCur = curY >= row.minY && curY <= row.maxY;
+                    const estPrima = Math.round(lb.dailyGross * row.days * (lb.primaPct / 100));
+                    return `<tr style="${isCur ? 'background:var(--emerald-soft);font-weight:700;' : ''}">
+                      <td>${row.label}${isCur ? ' <span class="tag t-ok" style="margin-left:6px;">Actual</span>' : ''}</td>
+                      <td class="r num">${row.days} días</td>
+                      <td class="r num">${fmt(estPrima)}</td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </div>
         <div class="card">
           <div class="card-head">
-            <div><h2 class="card-h">Recibos de nómina XML (${list.length})</h2><div class="card-sub">Detalle de percepciones, IMSS, ISR retenido y subsidio</div></div>
-            <button class="btn btn-dark btn-sm" onclick="triggerPersonalXmlUpload()">↑ Subir XML Nómina</button>
+            <div><h2 class="card-h">Recibos de nómina XML · ${pa.year} (${list.length})</h2><div class="card-sub">Toca un recibo para ver el desglose completo y copiar su UUID</div></div>
           </div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Fecha</th><th>Patrón / Periodo</th><th class="r">Gravado</th><th class="r">Exento</th><th class="r">IMSS</th><th class="r">ISR Ret.</th><th class="r">Neto</th><th class="r"></th></tr></thead>
               <tbody>
-                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">Sin recibos XML cargados.</td></tr>` : list.map(p => `
-                  <tr>
+                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">Sin recibos XML en ${pa.year}. Sube tus XML o .zip desde la barra superior.</td></tr>` : list.map(p => {
+                  const isExp = !!state.expandedPayIds[p.id];
+                  return `
+                  <tr style="cursor:pointer;" onclick="togglePayDetail('${p.id}')">
                     <td class="num">${fmtDate(p.payDateIso)}</td>
-                    <td><strong>${esc(p.employer||"Patrón")}</strong><div class="sub-line">${esc(p.periodLabel||"")}</div></td>
+                    <td><strong>${esc(p.employer||"Patrón")}</strong> <span style="font-size:11px;color:var(--muted);">${isExp ? "▴" : "▾"}</span><div class="sub-line">${esc(p.periodLabel||"")}</div></td>
                     <td class="r num">${fmt(p.gravadoCents||0)}</td>
                     <td class="r num">${fmt(p.exentoCents||0)}</td>
                     <td class="r num">${fmt(p.imssCents||0)}</td>
                     <td class="r num">${fmt(p.isrRetCents||0)}</td>
                     <td class="r num"><strong>${fmt(p.netCents||0)}</strong></td>
-                    <td class="r"><button class="btn btn-rose btn-sm" onclick="delPersonalPayroll('${p.id}')">Borrar</button></td>
+                    <td class="r"><button class="btn btn-rose btn-sm" onclick="event.stopPropagation();delPersonalPayroll('${p.id}')">Borrar</button></td>
                   </tr>
-                `).join("")}
+                  ${isExp ? `<tr><td colspan="8" style="padding:6px 10px 14px;background:transparent;">${renderPayrollDetailBox(p)}</td></tr>` : ""}`;
+                }).join("")}
               </tbody>
             </table>
           </div>
@@ -4251,6 +4454,15 @@
     function viewPersonalExpenses() {
       const pa = computePersonalAnnualWeb();
       const ps = persSum();
+      const q = (state.searchPersDed || "").toLowerCase().trim();
+      const presentUses = Array.from(new Set(pa.dedsAll.map(d => d.cfdiUse).filter(Boolean))).sort();
+      const filtered = pa.dedsAll.filter(d => {
+        if (state.filterPersDed === "valid" && d.isNonDeductible) return false;
+        if (state.filterPersDed === "nonded" && !d.isNonDeductible) return false;
+        if (state.filterPersDed.startsWith("D") && d.cfdiUse !== state.filterPersDed) return false;
+        if (q && !`${d.concept || ""} ${d.issuer || ""} ${d.cfdiUse || ""} ${d.uuid || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
       return `
         <div class="grid-3">
           <div class="card card-tight">
@@ -4271,31 +4483,38 @@
         </div>
         <div class="card">
           <div class="card-head">
-            <div><h2 class="card-h">Deducciones personales · ${pa.year}</h2><div class="card-sub">Art. 151 LISR · Efectivo y medicamentos de farmacia se filtran automáticamente</div></div>
-            <button class="btn btn-dark btn-sm" onclick="triggerPersonalXmlUpload()">↑ Subir XML D01–D10</button>
+            <div><h2 class="card-h">Deducciones personales · ${pa.year}</h2><div class="card-sub">Art. 151 LISR · Toca una factura para ver su desglose y copiar el UUID</div></div>
+          </div>
+          <div class="toolbar" style="margin-bottom:12px;">
+            <input class="search" placeholder="Buscar concepto, emisor, clave D01–D10 o UUID..." value="${esc(state.searchPersDed)}" oninput="state.searchPersDed=this.value;render()" />
+            <div class="chips">
+              <button class="chip ${state.filterPersDed==='all'?'active':''}" onclick="state.filterPersDed='all';render()">Todas (${pa.dedsAll.length})</button>
+              <button class="chip ${state.filterPersDed==='valid'?'active':''}" onclick="state.filterPersDed='valid';render()">Deducibles (${pa.validDeds.length})</button>
+              ${pa.nonDedItems.length > 0 ? `<button class="chip ${state.filterPersDed==='nonded'?'active':''}" onclick="state.filterPersDed='nonded';render()">No deducibles (${pa.nonDedItems.length})</button>` : ""}
+              ${presentUses.map(u => `<button class="chip ${state.filterPersDed===u?'active':''}" onclick="state.filterPersDed='${u}';render()">${u}</button>`).join("")}
+            </div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Fecha</th><th>Concepto / Emisor</th><th>Uso CFDI</th><th class="r">Monto</th><th class="r"></th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Concepto / Emisor</th><th>Uso CFDI</th><th>Estatus</th><th class="r">Monto</th><th class="r"></th></tr></thead>
               <tbody>
-                ${pa.validDeds.length === 0 ? `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px;">Sin deducciones personales en ${pa.year}.</td></tr>` : pa.validDeds.map(d => `
-                  <tr>
+                ${filtered.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;">Sin deducciones personales que coincidan en ${pa.year}.</td></tr>` : filtered.map(d => {
+                  const isExp = !!state.expandedPersDedIds[d.id];
+                  const subExtra = d.cfdiUse === "D10" && d.eduLevel ? ` · ${esc(d.eduLevel)}` : (d.isOpticalLenses ? " · Tope lentes $2,500" : "");
+                  return `
+                  <tr style="cursor:pointer;" onclick="togglePersDedDetail('${d.id}')">
                     <td class="num">${fmtDate(d.dateIso)}</td>
-                    <td><strong>${esc(d.concept)}</strong><div class="sub-line">${esc(d.issuer||"")}${d.isOpticalLenses?' · Tope lentes $2,500':''}</div></td>
+                    <td><strong>${esc(d.concept)}</strong> <span style="font-size:11px;color:var(--muted);">${isExp ? "▴" : "▾"}</span><div class="sub-line">${esc(d.issuer||"")}${subExtra}</div></td>
                     <td><span class="tag t-info">${esc(d.cfdiUse)}</span></td>
+                    <td><span class="tag ${d.isNonDeductible ? 't-bad' : 't-ok'}">${d.isNonDeductible ? 'No deducible' : 'Deducible'}</span></td>
                     <td class="r num"><strong>${fmt(d.amountCents||0)}</strong></td>
-                    <td class="r"><button class="btn btn-rose btn-sm" onclick="delPersonalDed('${d.id}')">Borrar</button></td>
+                    <td class="r"><button class="btn btn-rose btn-sm" onclick="event.stopPropagation();delPersonalDed('${d.id}')">Borrar</button></td>
                   </tr>
-                `).join("")}
+                  ${isExp ? `<tr><td colspan="6" style="padding:6px 10px 14px;background:transparent;">${renderPersDedDetailBox(d)}</td></tr>` : ""}`;
+                }).join("")}
               </tbody>
             </table>
           </div>
-          ${pa.nonDedItems.length > 0 ? `
-            <div style="margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--rose-soft);color:var(--rose);">
-              <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">⚠ No deducibles (${pa.nonDedItems.length})</div>
-              ${pa.nonDedItems.map(d => `<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px;"><span><strong>${esc(d.concept)}</strong> — ${esc(d.nonDedReason||"No deducible")}</span><strong class="num">${fmt(d.amountCents||0)}</strong></div>`).join("")}
-            </div>
-          ` : ""}
         </div>
       `;
     }
@@ -4305,7 +4524,7 @@
       return `
         <div class="grid-3">
           <div class="card card-tight">
-            <div class="mini-kpi-lbl">Ingresos acumulables</div>
+            <div class="mini-kpi-lbl">Ingresos acumulables (${pa.year})</div>
             <div class="mini-kpi-val num">${fmt(pa.annualGravadoCents)}</div>
             <div class="mini-kpi-sub">Exentos: ${fmt(pa.annualExentoCents)}</div>
           </div>
@@ -4324,12 +4543,9 @@
           <div class="card-head">
             <div>
               <h2 class="card-h">Resumen fiscal anual · Asalariado (605)</h2>
-              <div class="card-sub">${pa.isOneSmgExempt ? "Exento de ISR por percibir hasta 1 SMG (Art. 96 LISR)" : "Tarifa anual Art. 152 LISR (Anexo 8)"}</div>
+              <div class="card-sub">${pa.isOneSmgExempt ? `Exento de ISR por percibir hasta 1 SMG ${pa.year} (Art. 96 LISR)` : `Tarifa anual Art. 152 LISR · Anexo 8 ${pa.tariffYear} · Redondeo Art. 20 CFF`}</div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <div class="month-switch"><button onclick="shiftPersonalTaxYearWeb(-1)">‹</button><span class="num">${pa.year}</span><button onclick="shiftPersonalTaxYearWeb(1)">›</button></div>
-              <button class="btn btn-dark btn-sm" onclick="exportPersonalAnnualXlsx()">↓ Excel Anual .xlsx</button>
-            </div>
+            <button class="btn btn-dark btn-sm" onclick="exportPersonalAnnualXlsx()">↓ Excel Anual .xlsx</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:10px;font-size:13.5px;max-width:680px;">
             <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Ingresos gravados (acumulables)</span><strong class="num">${fmt(pa.annualGravadoCents)}</strong></div>
