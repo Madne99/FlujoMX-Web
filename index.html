@@ -4008,60 +4008,224 @@
       }
       return { ...d, cfdiUse: uso || d.cfdiUse, eduLevel: normLvl || d.eduLevel || "", isOpticalLenses: lens, isNonDeductible: isNonDed, nonDedReason: reason };
     }
+    function _isLeapYearWeb(y) { return (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0); }
+    function _daysBetweenInclusiveUtcWeb(y1, m1, d1, y2, m2, d2) {
+      const t1 = Date.UTC(y1, m1, d1), t2 = Date.UTC(y2, m2, d2);
+      return t2 < t1 ? 0 : Math.floor((t2 - t1) / 86400000) + 1;
+    }
+    function _parseIsoPartsWeb(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+      return m ? { year: +m[1], month0: +m[2] - 1, day: +m[3] } : null;
+    }
+    function computeCompletedYearsWeb(hireIso, asOfIso) {
+      const h = _parseIsoPartsWeb(hireIso), a = _parseIsoPartsWeb(asOfIso || TODAY_ISO);
+      if (!h || !a) return { completedYears: 0, isFirstYearInProgress: false, nextAnniversaryIso: "" };
+      const hUtc = Date.UTC(h.year, h.month0, h.day);
+      const aUtc = Date.UTC(a.year, a.month0, a.day);
+      if (aUtc < hUtc) {
+        const fY = h.year + 1;
+        const fD = Math.min(h.day, new Date(fY, h.month0 + 1, 0).getDate());
+        return { completedYears: 0, isFirstYearInProgress: true, nextAnniversaryIso: `${fY}-${String(h.month0 + 1).padStart(2, "0")}-${String(fD).padStart(2, "0")}` };
+      }
+      let yrs = a.year - h.year;
+      const annivDayThisYear = Math.min(h.day, new Date(a.year, h.month0 + 1, 0).getDate());
+      const annivThisYearUtc = Date.UTC(a.year, h.month0, annivDayThisYear);
+      if (aUtc < annivThisYearUtc) yrs -= 1;
+      const nextY = aUtc < annivThisYearUtc ? a.year : a.year + 1;
+      const nextD = Math.min(h.day, new Date(nextY, h.month0 + 1, 0).getDate());
+      return { completedYears: Math.max(0, yrs), isFirstYearInProgress: yrs < 1, nextAnniversaryIso: `${nextY}-${String(h.month0 + 1).padStart(2, "0")}-${String(nextD).padStart(2, "0")}` };
+    }
     function getLftVacDays(years) {
-      const y = Math.floor(years);
-      if (y < 1) return 12;
-      if (y === 1) return 12;
+      const y = Math.floor(Number(years) || 0);
+      if (y <= 1) return 12;
       if (y === 2) return 14;
       if (y === 3) return 16;
       if (y === 4) return 18;
       if (y === 5) return 20;
       return 22 + Math.floor((y - 6) / 5) * 2;
     }
+    function _anexo8PesosUnroundedWeb(monthlyPesos, yr = 2026) {
+      if (monthlyPesos <= 0) return 0;
+      const tbl = Number(yr) >= 2026 ? ANEXO8_MONTHLY_2026 : ANEXO8_MONTHLY_2025;
+      const b = tbl.find(x => monthlyPesos >= x.low && monthlyPesos <= x.high) || tbl[tbl.length - 1];
+      return b.fixed + Math.max(0, monthlyPesos - b.low) * b.pct;
+    }
+    function computeImssWorkerQuotaWeb(grossCents, days = 15, yr = 2026) {
+      const g = Math.max(0, Math.round(Number(grossCents) || 0));
+      const d = Math.max(1, Number(days) || 15);
+      if (g <= 0) return 0;
+      const smgDaily = SMG_DAILY_BY_YEAR[yr] || SMG_DAILY_BY_YEAR[2026];
+      const umaDaily = UMA_DAILY_BY_YEAR[yr] || UMA_DAILY_BY_YEAR[2026];
+      const dailyGross = g / d;
+      if (dailyGross <= smgDaily) return 0;
+      let intFactor = 1.049315;
+      let sbcCents = dailyGross * intFactor;
+      const b = state.vault?.laborBenefits;
+      if (b && typeof b === "object") {
+        if (Number(b.xmlSbcCents) > 0 && Number(b.xmlDailyGrossCents) > 0 && Math.abs(dailyGross - Number(b.xmlDailyGrossCents)) <= 500) {
+          sbcCents = Number(b.xmlSbcCents);
+        } else if (b.hireDateIso) {
+          const { completedYears } = computeCompletedYearsWeb(b.hireDateIso, TODAY_ISO);
+          const vacD = getLftVacDays(Math.max(1, completedYears));
+          const agD = Math.max(1, Number(b.aguinaldoDays) || 15);
+          const pPct = Math.max(25, Number(b.primaPct) || 25) / 100;
+          intFactor = 1 + ((agD + (vacD * pPct)) / 365);
+          sbcCents = dailyGross * intFactor;
+        }
+      }
+      sbcCents = Math.min(25 * umaDaily, sbcCents);
+      const baseQuota = sbcCents * d * 0.02375;
+      const excess3Uma = Math.max(0, sbcCents - (3 * umaDaily));
+      return Math.round(baseQuota + excess3Uma * d * 0.004);
+    }
+    function computeNetFromGrossWeb(grossCents, days = 15, yr = 2026) {
+      const g = Math.max(0, Math.round(Number(grossCents) || 0));
+      if (g <= 0) return { grossCents: 0, isrRetCents: 0, imssCents: 0, subsidioCausadoCents: 0, netCents: 0 };
+      const d = Math.max(1, Number(days) || 15);
+      const smgDaily = SMG_DAILY_BY_YEAR[yr] || SMG_DAILY_BY_YEAR[2026];
+      if ((g / d) <= smgDaily) return { grossCents: g, isrRetCents: 0, imssCents: 0, subsidioCausadoCents: 0, netCents: g };
+      const factor = d / 30.4;
+      const monthlyEq = Math.round(g / factor);
+      const isrBruto = Math.round(calcAnexo8(monthlyEq, yr).isrCents * factor);
+      const subMax = monthlyEq <= 1149266 ? Math.round(53565 * factor) : 0;
+      const subsidioCausadoCents = Math.min(isrBruto, subMax);
+      const isrRetCents = Math.max(0, isrBruto - subsidioCausadoCents);
+      const imssCents = computeImssWorkerQuotaWeb(g, d, yr);
+      return { grossCents: g, isrRetCents, imssCents, subsidioCausadoCents, netCents: Math.max(0, g - isrRetCents - imssCents) };
+    }
+    function estimatePayrollFromNetWeb(netCents, freq = "biweekly", yr = 2026) {
+      const targetNet = Math.max(0, Math.round(Number(netCents) || 0));
+      if (targetNet <= 0) return { gravadoCents: 0, isrRetCents: 0, imssCents: 0, subsidioCausadoCents: 0 };
+      const days = freq === "weekly" ? 7 : (freq === "monthly" ? 30.4 : 15);
+      const smgDaily = SMG_DAILY_BY_YEAR[yr] || SMG_DAILY_BY_YEAR[2026];
+      const smgPeriodGross = Math.round(smgDaily * days);
+      const factor = days / 30.4;
+      const SUBSIDIO_CAP_MONTHLY = 1149266;
+      const SUBSIDIO_MAX_MONTHLY = 53565;
+      const capPeriodGross = Math.floor(SUBSIDIO_CAP_MONTHLY * factor);
+      const evalGross = (grossCents) => {
+        if ((grossCents / days) <= smgDaily) return { grossCents, net: grossCents, isrRetCents: 0, imssCents: 0, subsidioCausadoCents: 0 };
+        const monthlyEq = Math.round(grossCents / factor);
+        const isrBruto = Math.round(calcAnexo8(monthlyEq, yr).isrCents * factor);
+        const subMax = monthlyEq <= SUBSIDIO_CAP_MONTHLY ? Math.round(SUBSIDIO_MAX_MONTHLY * factor) : 0;
+        const subsidioCausadoCents = Math.min(isrBruto, subMax);
+        const isrRetCents = Math.max(0, isrBruto - subsidioCausadoCents);
+        const imssCents = computeImssWorkerQuotaWeb(grossCents, days, yr);
+        return { grossCents, net: grossCents - isrRetCents - imssCents, isrRetCents, imssCents, subsidioCausadoCents };
+      };
+      const searchRange = (minG, maxG) => {
+        if (minG > maxG) return null;
+        let lo = minG, hi = maxG;
+        for (let i = 0; i < 40; i++) {
+          const mid = Math.floor((lo + hi) / 2);
+          if (evalGross(mid).net < targetNet) lo = mid + 1;
+          else hi = mid;
+        }
+        return evalGross(Math.min(maxG, lo));
+      };
+      const maxSearch = Math.round(targetNet * 1.65) + 10000;
+      const minAboveSmg = smgPeriodGross + 1;
+      const candWithSub = minAboveSmg <= capPeriodGross ? searchRange(Math.max(targetNet, minAboveSmg), Math.min(capPeriodGross, maxSearch)) : null;
+      const candNoSub = searchRange(Math.max(targetNet, capPeriodGross + 1), Math.max(maxSearch, capPeriodGross + 10000));
+      const candSmg = targetNet <= smgPeriodGross ? { grossCents: targetNet, net: targetNet, isrRetCents: 0, imssCents: 0, subsidioCausadoCents: 0 } : null;
+      let best = candNoSub;
+      if (candWithSub && (!best || Math.abs(candWithSub.net - targetNet) <= Math.abs(best.net - targetNet))) best = candWithSub;
+      if (candSmg && (!best || Math.abs(candSmg.net - targetNet) < Math.abs(best.net - targetNet))) best = candSmg;
+      return {
+        gravadoCents: best ? best.grossCents : targetNet,
+        isrRetCents: best ? best.isrRetCents : 0,
+        imssCents: best ? best.imssCents : 0,
+        subsidioCausadoCents: best ? best.subsidioCausadoCents : 0
+      };
+    }
+    function computeBonusIsrWeb(taxableCents, monthlyOrdinaryGrossCents, method = "art174", yr = 2026) {
+      const tax = Math.max(0, Math.round(Number(taxableCents) || 0));
+      if (tax <= 0) return 0;
+      if (method === "art96") {
+        const ord = Math.max(0, Math.round(Number(monthlyOrdinaryGrossCents) || 0));
+        const isrBase = ord > 0 ? computeNetFromGrossWeb(ord, 30.4, yr).isrRetCents : 0;
+        const isrComb = computeNetFromGrossWeb(ord + tax, 30.4, yr).isrRetCents;
+        return Math.max(0, isrComb - isrBase);
+      }
+      const ordPesos = Math.max(0, Number(monthlyOrdinaryGrossCents) || 0) / 100;
+      if (ordPesos <= 0) return calcAnexo8(tax, yr).isrCents;
+      const fraccionPesos = ((tax / 100) / 365) * 30.4;
+      if (fraccionPesos <= 0) return 0;
+      const diffPesos = Math.max(0, _anexo8PesosUnroundedWeb(ordPesos + fraccionPesos, yr) - _anexo8PesosUnroundedWeb(ordPesos, yr));
+      const rate = Math.min(0.35, Math.max(0, diffPesos / fraccionPesos));
+      return Math.round(tax * rate);
+    }
     function computeLaborBenefitsWeb(yearOpt) {
       const v = state.vault;
       const yr = Number(yearOpt || getPersonalTaxYear());
       const umaDaily = UMA_DAILY_BY_YEAR[yr] || UMA_DAILY_BY_YEAR[2026];
       if (!v.laborBenefits || typeof v.laborBenefits !== "object") {
-        v.laborBenefits = { hireDateIso: "", dailyGrossOverrideCents: 0, aguinaldoDays: 15, primaPct: 25 };
+        v.laborBenefits = { hireDateIso: "", dailyGrossOverrideCents: 0, aguinaldoDays: 15, primaPct: 25, isrMethod: "art174", vacationHistory: [] };
       }
       const lb = v.laborBenefits;
-      const xmlWithDaily = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : []).find(p => (p.dailyWageCents || 0) > 0);
-      const dailyGross = (Number(lb.dailyGrossOverrideCents) || 0)
-        || (xmlWithDaily ? Number(xmlWithDaily.dailyWageCents) : 0)
-        || (Number(v.dailyWageConfig?.dailyCents) || 0)
-        || Math.round(((Number(v.period?.incomes?.[0]?.amount) || 0) / 15));
-      let yearsWorked = 0, daysThisYear = 365;
-      if (lb.hireDateIso && /^\d{4}-\d{2}-\d{2}$/.test(lb.hireDateIso)) {
+      const freq = v.period?.frequency || "biweekly";
+      const xmlWithDaily = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : [])
+        .filter(p => p && (Number(p.dailyGrossCents) > 0 || Number(p.dailyWageCents) > 0))
+        .sort((a, b) => String(b.payDateIso || b.dateIso || "").localeCompare(String(a.payDateIso || a.dateIso || "")))[0];
+      let dailyGross = Number(lb.dailyGrossOverrideCents) || 0;
+      if (!dailyGross && v.dailyWageConfig?.enabled && Number(v.dailyWageConfig.dailyCents) > 0) {
+        const dc = Math.round(Number(v.dailyWageConfig.dailyCents));
+        dailyGross = v.dailyWageConfig.basis === "net"
+          ? Math.round(estimatePayrollFromNetWeb(dc * 15, "biweekly", yr).gravadoCents / 15)
+          : dc;
+      }
+      if (!dailyGross && xmlWithDaily) {
+        dailyGross = Math.round(Number(xmlWithDaily.dailyGrossCents) || Number(xmlWithDaily.dailyWageCents) || 0);
+      }
+      if (!dailyGross) {
+        const nomNet = Number(v.period?.incomes?.[0]?.amount) || 0;
+        if (nomNet > 0) {
+          if (freq === "weekly") dailyGross = Math.round(estimatePayrollFromNetWeb(Math.round(nomNet * 0.5), "weekly", yr).gravadoCents / 7);
+          else if (freq === "monthly") dailyGross = Math.round(estimatePayrollFromNetWeb(nomNet, "monthly", yr).gravadoCents / 30.4);
+          else dailyGross = Math.round(estimatePayrollFromNetWeb(nomNet, "biweekly", yr).gravadoCents / 15);
+        }
+      }
+      const totalYearDays = _isLeapYearWeb(yr) ? 366 : 365;
+      const hire = _parseIsoPartsWeb(lb.hireDateIso);
+      let yearsWorked = 0, completedYears = 0, daysThisYear = totalYearDays, nextAnniversaryIso = "";
+      if (hire) {
         const hd = new Date(lb.hireDateIso + "T12:00:00");
-        const diffDays = Math.max(0, (NOW - hd) / 86400000);
-        yearsWorked = diffDays / 365.25;
-        if (hd.getFullYear() === NOW.getFullYear()) {
-          const endY = new Date(NOW.getFullYear(), 11, 31, 12, 0, 0);
-          daysThisYear = Math.max(1, Math.min(365, Math.round((endY - hd) / 86400000) + 1));
+        yearsWorked = Math.max(0, (NOW - hd) / 86400000) / 365.25;
+        const comp = computeCompletedYearsWeb(lb.hireDateIso, TODAY_ISO);
+        completedYears = comp.completedYears;
+        nextAnniversaryIso = comp.nextAnniversaryIso;
+        if (Date.UTC(hire.year, hire.month0, hire.day) > Date.UTC(yr, 0, 1)) {
+          daysThisYear = Math.min(totalYearDays, _daysBetweenInclusiveUtcWeb(hire.year, hire.month0, hire.day, yr, 11, 31));
         }
       }
       const agDays = Math.max(15, Number(lb.aguinaldoDays) || 15);
       const primaPct = Math.max(25, Number(lb.primaPct) || 25);
-      const vacDays = getLftVacDays(yearsWorked);
-      const completedYears = Math.floor(yearsWorked);
+      const isrMethod = lb.isrMethod === "art96" ? "art96" : "art174";
+      const vacDays = getLftVacDays(Math.max(1, completedYears));
       const nextAnniversaryYears = Math.max(1, completedYears + 1);
       const nextVacDays = getLftVacDays(nextAnniversaryYears);
-      const aguinaldoBruto = Math.round(dailyGross * agDays * (daysThisYear / 365));
+      const monthlyOrd = Math.round(dailyGross * 30.4);
+
+      const aguinaldoBruto = Math.round(dailyGross * agDays * (daysThisYear / totalYearDays));
       const agExento = Math.min(aguinaldoBruto, 30 * umaDaily);
       const agGravado = Math.max(0, aguinaldoBruto - agExento);
+      const agIsrEst = computeBonusIsrWeb(agGravado, monthlyOrd, isrMethod, yr);
+      const agNetoEst = Math.max(0, aguinaldoBruto - agIsrEst);
+
       const primaBruta = Math.round(dailyGross * vacDays * (primaPct / 100));
       const primaExenta = Math.min(primaBruta, 15 * umaDaily);
       const primaGravada = Math.max(0, primaBruta - primaExenta);
-      const monthlyRef = dailyGross * 30;
-      const marginalRate = monthlyRef > 0 ? (calcAnexo8(monthlyRef, yr).rate || 0) : 0;
-      const agIsrEst = agGravado > 0 ? satRound(Math.round(agGravado * marginalRate)) : 0;
-      const agNetoEst = Math.max(0, aguinaldoBruto - agIsrEst);
-      const primaIsrEst = primaGravada > 0 ? satRound(Math.round(primaGravada * marginalRate)) : 0;
+      const primaIsrEst = computeBonusIsrWeb(primaGravada, monthlyOrd, isrMethod, yr);
       const primaNetoEst = Math.max(0, primaBruta - primaIsrEst);
+
+      const vacHist = (Array.isArray(lb.vacationHistory) ? lb.vacationHistory : [])
+        .filter(e => String(e?.dateIso || "").startsWith(String(yr)));
+      const takenDays = vacHist.reduce((s, e) => s + Math.max(0, Number(e.days) || 0), 0);
+      const remainingDays = Math.max(0, vacDays - takenDays);
+
       return {
-        year: yr, umaDaily, lb, dailyGross, yearsWorked, completedYears, daysThisYear,
-        agDays, primaPct, vacDays, nextAnniversaryYears, nextVacDays, marginalRate,
+        year: yr, umaDaily, lb, dailyGross, yearsWorked, completedYears, daysThisYear, totalYearDays,
+        agDays, primaPct, isrMethod, vacDays, takenDays, remainingDays, nextAnniversaryYears, nextVacDays, nextAnniversaryIso,
         aguinaldoBruto, agExento, agGravado, agIsrEst, agNetoEst,
         primaBruta, primaExenta, primaGravada, primaIsrEst, primaNetoEst
       };
@@ -4095,8 +4259,14 @@
         });
       } else {
         const nom = Number(v.period?.incomes?.[0]?.amount) || 0;
-        const mult = v.period?.frequency === "weekly" ? 52 : (v.period?.frequency === "monthly" ? 12 : 24);
-        annualGravadoCents = nom * mult;
+        const freq = v.period?.frequency || "biweekly";
+        const mult = freq === "weekly" ? 52 : (freq === "monthly" ? 12 : 24);
+        if (nom > 0) {
+          const est = estimatePayrollFromNetWeb(nom, freq, yr);
+          annualGravadoCents = est.gravadoCents * mult;
+          annualIsrRetCents = est.isrRetCents * mult;
+          annualSubsidioCents = est.subsidioCausadoCents * mult;
+        }
       }
 
       const validDeds = [], nonDedItems = [];
@@ -4117,6 +4287,48 @@
         } else if (d.cfdiUse === "D01" && d.isOpticalLenses) lenses += amt;
         else generalRaw += amt;
       });
+
+      // Incluir gastos del flujo marcados en la app como deducción personal D01-D10 (paridad exacta con FlujoMX-App)
+      const markedObligations = (v.period?.obligations || []).filter(o =>
+        o && Number(o.amount) > 0 && (o.salaryDed || (o.isInvoiced && Array.isArray(o.cfdiUses) && o.cfdiUses.some(u => String(u).startsWith("D"))))
+      );
+      markedObligations.forEach(o => {
+        const f = o.payFreq || "monthly";
+        const parsedOb = _parseIsoPartsWeb(o.dueDateIso);
+        if (f === "once") {
+          const obYr = parsedOb ? parsedOb.year : NOW.getFullYear();
+          if (obYr !== yr) return;
+        } else if (parsedOb && parsedOb.year > yr) {
+          return;
+        } else if (!parsedOb && yr < NOW.getFullYear()) {
+          return;
+        }
+        const annMult = f === "once" ? 1 : (f === "weekly" ? 52 : (f === "biweekly" ? 24 : (f === "bimonthly" ? 6 : 12)));
+        const annAmt = Math.round(Number(o.amount) * annMult);
+        const dUses = (o.cfdiUses || []).filter(u => String(u).startsWith("D"));
+        const primaryD = dUses[0] || "D01";
+        if (o.cfdiPay === "cash") {
+          nonDedItems.push({
+            id: `ob_cash_${o.id}`, year: yr, dateIso: o.dueDateIso || `${yr}-01-01`,
+            concept: o.label || "Gasto personal", issuer: "Flujo personal (App)",
+            cfdiUse: primaryD, formaPago: "01", amountCents: annAmt,
+            isNonDeductible: true, nonDedReason: "Pagado en efectivo (01): las deducciones personales requieren tarjeta, transferencia o cheque (Art. 151 LISR)."
+          });
+        } else if (primaryD === "D06") {
+          d06 += annAmt;
+        } else if (primaryD === "D03") {
+          d03 += annAmt;
+        } else if (primaryD === "D04") {
+          d04 += annAmt;
+        } else if (primaryD === "D10") {
+          const k = `MANUAL_${o.id}|Bachillerato`;
+          const prev = d10Map.get(k) || { lvl: "Bachillerato", sum: 0 };
+          prev.sum += annAmt; d10Map.set(k, prev);
+        } else {
+          generalRaw += annAmt;
+        }
+      });
+
       let d10Eligible = 0;
       d10Map.forEach(({ lvl, sum }) => { d10Eligible += Math.min(sum, D10_EDU_CAPS_CENTS[lvl] || 2450000); });
       const umaDaily = UMA_DAILY_BY_YEAR[yr] || UMA_DAILY_BY_YEAR[2026];
@@ -4203,6 +4415,12 @@
             });
             const totNet = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
             const dailyW = Math.round((parseFloat(recN?.getAttribute("SalarioDiarioIntegrado")) || parseFloat(recN?.getAttribute("SalarioBaseCotApor")) || 0) * 100);
+            const numDias = parseFloat(nom?.getAttribute("NumDiasPagados")) || 0;
+            let sueldo001Cents = 0;
+            nodes.filter(n => n.localName === "Percepcion" && n.getAttribute("TipoPercepcion") === "001").forEach(pc => {
+              sueldo001Cents += Math.round(((parseFloat(pc.getAttribute("ImporteGravado")) || 0) + (parseFloat(pc.getAttribute("ImporteExento")) || 0)) * 100);
+            });
+            const dailyGrossCents = (sueldo001Cents > 0 && numDias > 0) ? Math.round(sueldo001Cents / numDias) : 0;
             const payDate = (nom?.getAttribute("FechaPago") || fecha).slice(0, 10);
             v.personalPayrollXmls.unshift({
               id: "pxml_" + Date.now() + Math.random().toString(36).slice(2,5),
@@ -4211,7 +4429,7 @@
               employer: (emisor?.getAttribute("Nombre") || "Patrón").slice(0, 40),
               employerRfc: (emisor?.getAttribute("Rfc") || "").toUpperCase(),
               gravadoCents: grav, exentoCents: exen, imssCents: imss, isrRetCents: isrRet,
-              subsidioCausadoCents: subC, netCents: totNet, dailyWageCents: dailyW
+              subsidioCausadoCents: subC, netCents: totNet, dailyWageCents: dailyW, dailyGrossCents
             });
             payOk++;
           } else {
@@ -4404,14 +4622,14 @@
           <div class="card-head">
             <div>
               <h2 class="card-h">Prestaciones de Ley (LFT) · ${lb.year}</h2>
-              <div class="card-sub">${lb.lb.hireDateIso ? `Ingreso: ${fmtDate(lb.lb.hireDateIso)} · ${lb.yearsWorked.toFixed(1)} año(s) · UMA ${fmt(lb.umaDaily)}` : `Configura tu fecha de ingreso y salario diario en Configuración · UMA ${fmt(lb.umaDaily)}`}</div>
+              <div class="card-sub">${lb.lb.hireDateIso ? `Ingreso: ${fmtDate(lb.lb.hireDateIso)} · ${lb.yearsWorked.toFixed(1)} año(s) · UMA ${fmt(lb.umaDaily)} · ${lb.isrMethod === "art96" ? "Art. 96 LISR" : "Art. 174 RLISR"}` : `Configura tu fecha de ingreso y salario diario en Configuración · UMA ${fmt(lb.umaDaily)} · ${lb.isrMethod === "art96" ? "Art. 96 LISR" : "Art. 174 RLISR"}`}</div>
             </div>
           </div>
           <div class="grid-3">
             <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
               <div class="mini-kpi-lbl">Salario diario bruto</div>
               <div class="mini-kpi-val num" style="font-size:20px;">${fmt(lb.dailyGross)}</div>
-              <div class="mini-kpi-sub">Vacaciones LFT: <strong>${lb.vacDays} días</strong></div>
+              <div class="mini-kpi-sub">Vacaciones LFT: <strong>${lb.vacDays} días</strong>${lb.takenDays > 0 ? ` · Tomados ${lb.takenDays} · Restan <strong>${lb.remainingDays}</strong>` : ""}</div>
               <div class="mini-kpi-sub" style="margin-top:2px;">Próximo aniversario (año ${lb.nextAnniversaryYears}): <strong>${lb.nextVacDays} días</strong></div>
             </div>
             <div style="background:var(--sub);border-radius:16px;padding:13px 15px;">
