@@ -909,7 +909,7 @@
       monthKey: CURRENT_MK,
       dark: false,
       searchInc: "",
-      filterInc: "month",
+      filterInc: "all",
       expandedRepIds: {},
       searchExp: "",
       filterExp: "all",
@@ -2011,8 +2011,7 @@
       let list = all.filter(i => {
         if (state.filterInc === "pending") return i.status === "pending";
         if (state.filterInc === "pue") return (i.paymentMethod || "PUE").toUpperCase() === "PUE" && inSelectedMonth(i);
-        if (state.filterInc === "month") return inSelectedMonth(i);
-        return true;
+        return inSelectedMonth(i);
       });
       if (state.searchInc.trim()) {
         const q = state.searchInc.toLowerCase();
@@ -2028,7 +2027,7 @@
               </button>
             </div>
             <div class="chips">
-              ${[["month","Este mes"],["pue","PUE"],["pending","PPD por cobrar"],["all","Todas"]].map(([k,l]) => `<button class="chip ${state.filterInc===k?'active':''}" onclick="state.filterInc='${k}';render()">${l}</button>`).join("")}
+              ${[["all","Todas"],["pue","PUE"],["pending","PPD por cobrar"]].map(([k,l]) => `<button class="chip ${state.filterInc===k?'active':''}" onclick="state.filterInc='${k}';render()">${l}</button>`).join("")}
               <button class="btn btn-sm" onclick="exportInc()">↓ CSV</button>
             </div>
           </div>
