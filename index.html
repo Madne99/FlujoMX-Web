@@ -2082,10 +2082,111 @@
       `;
     }
 
+    const FORMA_PAGO_LBL = { "01": "01 · Efectivo", "02": "02 · Cheque", "03": "03 · Transferencia", "04": "04 · Tarjeta crédito", "28": "28 · Tarjeta débito", "99": "99 · Por definir" };
+    function copyUuid(u) {
+      if (!u) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(u).then(() => toast("✓ UUID copiado")).catch(() => toast(u));
+      } else {
+        toast(u);
+      }
+    }
     function toggleRepRel(id) {
       if (!state.expandedRepIds) state.expandedRepIds = {};
       state.expandedRepIds[id] = !state.expandedRepIds[id];
       render();
+    }
+    function toggleExpDetail(id) {
+      if (!state.expandedExpIds) state.expandedExpIds = {};
+      state.expandedExpIds[id] = !state.expandedExpIds[id];
+      render();
+    }
+    function renderIncomeDetailBox(i) {
+      const reps = Array.isArray(i.repPayments) ? i.repPayments : [];
+      const isPpd = (i.paymentMethod || "PUE").toUpperCase() === "PPD" || reps.length > 0;
+      const paidSum = reps.reduce((a, r) => a + (Number(r.impPagado) || 0), 0);
+      const remain = Math.max(0, (Number(i.netCents) || 0) - paidSum);
+      const ivaLbl = i.ivaMode === "exempt" ? "Exento" : (i.ivaMode === "0" ? "Tasa 0%" : (i.ivaMode === "8" ? "IVA 8%" : "IVA 16%"));
+      return `
+        <div class="rep-rel-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-weight:800;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Desglose contable · Ingreso CFDI</span>
+            ${i.uuid ? `<button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11px;" onclick="event.stopPropagation();copyUuid('${esc(i.uuid)}')">📋 Copiar UUID</button>` : ""}
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;">
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Subtotal</div><strong class="num">${fmt(i.subtotalCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">${ivaLbl}</div><strong class="num">${fmt(i.ivaCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Retención ISR</div><strong class="num">${fmt(i.retIsrCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Retención IVA</div><strong class="num">${fmt(i.retIvaCents || 0)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Neto cobrado</div><strong class="num c-emerald">${fmt(i.netCents || 0)}</strong></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);">
+            <span>Cliente: <strong style="color:var(--text);">${esc(i.clientName || "Público general")}</strong>${i.clientRfc ? ` (${esc(i.clientRfc)})` : ""}</span>
+            <span>Emisión: <strong class="num" style="color:var(--text);">${fmtDate(i.issueDateIso)}</strong></span>
+            ${i.paidDateIso ? `<span>Cobro: <strong class="num" style="color:var(--text);">${fmtDate(i.paidDateIso)}</strong></span>` : ""}
+            <span>Método: <strong style="color:var(--text);">${esc(i.paymentMethod || "PUE")}</strong></span>
+            ${i.uuid ? `<span>UUID: <strong class="num" style="color:var(--text);">${esc(i.uuid)}</strong></span>` : ""}
+          </div>
+          ${isPpd ? `
+            <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:2px;display:flex;flex-direction:column;gap:7px;">
+              <div style="font-weight:800;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Relación PPD + Complementos de Pago (REP 2.0)</div>
+              <div class="rep-rel-item">
+                <div><span class="tag t-info">Factura original PPD</span> <strong style="margin-left:6px;">Emitida ${fmtDate(i.issueDateIso)}</strong></div>
+                <strong class="num">${fmt(i.netCents || 0)}</strong>
+              </div>
+              ${reps.length === 0 ? `<div class="rep-rel-item"><span style="color:var(--muted);">Aún no hay Complementos de Pago (Tipo P) ligados. Al subir el XML del REP, se enlaza automáticamente aquí.</span><span class="tag t-warn">Pendiente</span></div>` : reps.map((rp, idx) => {
+                const isCurMk = getMk(rp.fechaPagoIso) === state.monthKey;
+                return `
+                <div class="rep-rel-item" style="${isCurMk ? 'background:var(--emerald-soft);padding:7px 10px;border-radius:10px;border-bottom:none;' : ''}">
+                  <div><span class="tag t-ok">REP #${idx + 1}</span> <strong style="margin-left:6px;">Pagado ${fmtDate(rp.fechaPagoIso)}</strong>${rp.repUuid ? ` <span style="color:var(--muted);">· UUID ${esc(String(rp.repUuid).slice(0,13))}…</span>` : ""}${isCurMk ? ` <span class="tag t-ok" style="margin-left:6px;">Aplica en este mes</span>` : ""}</div>
+                  <strong class="num c-emerald">+${fmt(rp.impPagado || 0)}</strong>
+                </div>`;
+              }).join("")}
+              <div class="rep-rel-item" style="font-weight:700;">
+                <span>${remain <= 100 && i.status === 'paid' ? `✓ Factura liquidada al 100%${reps.length ? ` (${reps.length + 1} comprobantes ligados)` : ''}` : 'Saldo pendiente por cobrar'}</span>
+                <span class="num ${remain <= 100 && i.status === 'paid' ? 'c-emerald' : 'c-amber'}">${remain <= 100 && i.status === 'paid' ? '$0.00' : fmt(remain)}</span>
+              </div>
+            </div>
+          ` : ""}
+        </div>`;
+    }
+    function renderExpenseDetailBox(e) {
+      const sub = typeof e.subtotalCents === "number" ? e.subtotalCents : Math.round((e.amount || 0) / 1.16);
+      const iva = typeof e.ivaCents === "number" ? e.ivaCents : Math.max(0, (e.amount || 0) - sub);
+      const fpLbl = FORMA_PAGO_LBL[e.formaPago] || (e.formaPago ? `Clave ${e.formaPago}` : "—");
+      const reps = Array.isArray(e.repPayments) ? e.repPayments : [];
+      return `
+        <div class="rep-rel-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-weight:800;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Desglose contable · Egreso CFDI</span>
+            ${e.uuid ? `<button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11px;" onclick="event.stopPropagation();copyUuid('${esc(e.uuid)}')">📋 Copiar UUID</button>` : ""}
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;">
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Subtotal</div><strong class="num">${fmt(sub)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">IVA ${e.isDeductible ? "acreditable" : "(no acreditable)"}</div><strong class="num ${e.isDeductible?'c-emerald':''}">${fmt(iva)}</strong></div>
+            <div style="background:var(--card);border-radius:11px;padding:8px 10px;"><div style="font-size:10.5px;color:var(--muted);">Total factura</div><strong class="num">${fmt(e.amount || 0)}</strong></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);">
+            <span>Uso CFDI: <strong style="color:var(--text);">${esc(e.cfdiUse || "G03")}</strong></span>
+            <span>Forma de pago: <strong style="color:var(--text);">${esc(fpLbl)}</strong></span>
+            <span>Método: <strong style="color:var(--text);">${esc(e.paymentMethod || "PUE")}</strong></span>
+            <span>Emisión: <strong class="num" style="color:var(--text);">${fmtDate(e.dateIso)}</strong></span>
+            ${e.paidDateIso && e.paidDateIso !== e.dateIso ? `<span>Pago: <strong class="num" style="color:var(--text);">${fmtDate(e.paidDateIso)}</strong></span>` : ""}
+            <span>Deducible SAT: <strong style="color:${e.isDeductible?'var(--emerald)':'var(--rose)'};">${e.isDeductible ? "Sí" : `No (${esc(e.nonDedReason || "Sin deducibilidad")})`}</strong></span>
+            ${e.uuid ? `<span>UUID: <strong class="num" style="color:var(--text);">${esc(e.uuid)}</strong></span>` : ""}
+          </div>
+          ${reps.length > 0 ? `
+            <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:2px;display:flex;flex-direction:column;gap:6px;">
+              <div style="font-weight:800;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Complementos de Pago (REP) del proveedor</div>
+              ${reps.map((rp, idx) => `
+                <div class="rep-rel-item">
+                  <div><span class="tag t-ok">REP #${idx+1}</span> <strong style="margin-left:6px;">Pagado ${fmtDate(rp.fechaPagoIso)}</strong>${rp.repUuid ? ` <span style="color:var(--muted);">· ${esc(String(rp.repUuid).slice(0,13))}…</span>` : ""}</div>
+                  <strong class="num">${fmt(rp.impPagado || 0)}</strong>
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+        </div>`;
     }
     function viewIncomes() {
       const all = state.vault.business.incomeEntries || [];
@@ -2129,52 +2230,29 @@
                   const paidSum = reps.reduce((a, r) => a + (Number(r.impPagado) || 0), 0);
                   const remain = Math.max(0, (Number(i.netCents) || 0) - paidSum);
                   return `
-                  <tr>
+                  <tr style="cursor:pointer;" onclick="toggleRepRel('${i.id}')">
                     <td class="num">${fmtDate(i.issueDateIso || i.paidDateIso)}</td>
                     <td>
-                      <strong>${esc(i.concept)}</strong>
+                      <strong>${esc(i.concept)}</strong> <span style="font-size:11px;color:var(--muted);">${isExp ? '▴' : '▾'}</span>
                       <div class="sub-line">${esc(i.clientName || "Público")} · ${(i.clientType || "pf").toUpperCase()}${i.uuid ? ` · ${esc(i.uuid.slice(0,8))}` : ""}</div>
                     </td>
                     <td>
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                         <span class="tag ${i.status==='pending'?'t-warn':'t-ok'}">${i.paymentMethod || "PUE"} · ${i.status==='pending'?'Por cobrar':'Cobrada'}</span>
-                        ${isPpd ? `<button type="button" class="chip" style="padding:3px 9px;font-size:11px;" onclick="toggleRepRel('${i.id}')">${reps.length > 0 ? `${reps.length} REP${reps.length>1?'s':''}` : 'Sin REP'} ${isExp ? '▴' : '▾'}</button>` : ""}
+                        ${isPpd ? `<span class="tag t-info">${reps.length > 0 ? `${reps.length} REP${reps.length>1?'s':''}` : 'Sin REP'}</span>` : ""}
                       </div>
                     </td>
                     <td><span class="tag t-mut">${i.ivaMode==='exempt'?'Exento':(i.ivaMode==='0'?'0%':(i.ivaMode==='8'?'8%':'16%'))}</span></td>
                     <td class="r num">${fmt(i.subtotalCents || 0)}</td>
                     <td class="r num" style="color:var(--muted);">-${fmt((i.retIsrCents||0) + (i.retIvaCents||0))}</td>
                     <td class="r num"><strong>${fmt(i.netCents || 0)}</strong></td>
-                    <td class="r" style="white-space:nowrap;">
+                    <td class="r" style="white-space:nowrap;" onclick="event.stopPropagation()">
                       ${i.status==='pending' ? `<button class="btn btn-emerald btn-sm" onclick="markPaid('${i.id}')">Cobrar</button>` : ""}
                       <button class="btn btn-soft btn-sm" onclick="openIncomeModal('${i.id}')">Editar</button>
                       <button class="btn btn-rose btn-sm" onclick="delInc('${i.id}')">Borrar</button>
                     </td>
                   </tr>
-                  ${isPpd && isExp ? `
-                  <tr>
-                    <td colspan="8" style="padding:6px 10px 14px;background:transparent;">
-                      <div class="rep-rel-box">
-                        <div style="font-weight:800;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Relación de comprobantes PPD + Complementos de Pago (REP 2.0)</div>
-                        <div class="rep-rel-item">
-                          <div><span class="tag t-info">Factura original PPD</span> <strong style="margin-left:6px;">Emitida ${fmtDate(i.issueDateIso)}</strong>${i.uuid ? ` <span style="color:var(--muted);">· UUID ${esc(i.uuid.slice(0,13))}…</span>` : ""}</div>
-                          <strong class="num">${fmt(i.netCents || 0)}</strong>
-                        </div>
-                        ${reps.length === 0 ? `<div class="rep-rel-item"><span style="color:var(--muted);">Aún no hay Complementos de Pago (Tipo P) ligados. Al subir el XML del REP, se enlaza automáticamente aquí.</span><span class="tag t-warn">Pendiente</span></div>` : reps.map((rp, idx) => {
-                          const isCurMk = getMk(rp.fechaPagoIso) === state.monthKey;
-                          return `
-                          <div class="rep-rel-item" style="${isCurMk ? 'background:var(--emerald-soft);padding:7px 10px;border-radius:10px;border-bottom:none;' : ''}">
-                            <div><span class="tag t-ok">REP #${idx + 1}</span> <strong style="margin-left:6px;">Pagado ${fmtDate(rp.fechaPagoIso)}</strong>${rp.repUuid ? ` <span style="color:var(--muted);">· UUID ${esc(String(rp.repUuid).slice(0,13))}…</span>` : ""}${isCurMk ? ` <span class="tag t-ok" style="margin-left:6px;">Aplica en este mes</span>` : ""}</div>
-                            <strong class="num c-emerald">+${fmt(rp.impPagado || 0)}</strong>
-                          </div>`;
-                        }).join("")}
-                        <div class="rep-rel-item" style="font-weight:700;">
-                          <span>${remain <= 100 && i.status === 'paid' ? `✓ Factura liquidada al 100%${reps.length ? ` (${reps.length + 1} comprobantes ligados)` : ''}` : 'Saldo pendiente por cobrar'}</span>
-                          <span class="num ${remain <= 100 && i.status === 'paid' ? 'c-emerald' : 'c-amber'}">${remain <= 100 && i.status === 'paid' ? '$0.00' : fmt(remain)}</span>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>` : ""}`;
+                  ${isExp ? `<tr><td colspan="8" style="padding:6px 10px 14px;background:transparent;">${renderIncomeDetailBox(i)}</td></tr>` : ""}`;
                 }).join("")}
               </tbody>
             </table>
@@ -2203,18 +2281,21 @@
             <table>
               <thead><tr><th>Fecha</th><th>Proveedor / Concepto</th><th>Grupo</th><th>Deducible</th><th class="r">Subtotal</th><th class="r">IVA</th><th class="r">Total</th><th class="r"></th></tr></thead>
               <tbody>
-                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Sin gastos este mes.</td></tr>` : list.map(e => `
-                  <tr>
+                ${list.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Sin gastos este mes.</td></tr>` : list.map(e => {
+                  const isExp = Boolean(state.expandedExpIds && state.expandedExpIds[e.id]);
+                  return `
+                  <tr style="cursor:pointer;" onclick="toggleExpDetail('${e.id}')">
                     <td class="num">${fmtDate(e.dateIso)}</td>
-                    <td><strong>${esc(e.label)}</strong><div class="sub-line">FormaPago ${e.formaPago || "—"} · ${e.paymentMethod || "PUE"}</div></td>
+                    <td><strong>${esc(e.label)}</strong> <span style="font-size:11px;color:var(--muted);">${isExp ? '▴' : '▾'}</span><div class="sub-line">FormaPago ${e.formaPago || "—"} · ${e.paymentMethod || "PUE"}</div></td>
                     <td><span class="tag t-mut">${e.expenseGroup || "operativo"}</span></td>
                     <td>${e.isDeductible ? `<span class="tag t-ok">Sí</span>` : `<span class="tag t-bad">No</span><div class="sub-line">${esc(e.nonDedReason || "")}</div>`}</td>
                     <td class="r num">${fmt(e.subtotalCents || 0)}</td>
                     <td class="r num">${fmt(e.ivaCents || 0)}</td>
                     <td class="r num"><strong>${fmt(e.amount || 0)}</strong></td>
-                    <td class="r" style="white-space:nowrap;">${(e.paymentMethod==='PPD' && !e.isPaid) ? `<button class="btn btn-emerald btn-sm" onclick="markExpPaid('${e.id}')">Pagar</button> ` : ""}<button class="btn btn-soft btn-sm" onclick="openExpenseModal('${e.id}')">Editar</button> <button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
+                    <td class="r" style="white-space:nowrap;" onclick="event.stopPropagation()">${(e.paymentMethod==='PPD' && !e.isPaid) ? `<button class="btn btn-emerald btn-sm" onclick="markExpPaid('${e.id}')">Pagar</button> ` : ""}<button class="btn btn-soft btn-sm" onclick="openExpenseModal('${e.id}')">Editar</button> <button class="btn btn-rose btn-sm" onclick="delExp('${e.id}')">Borrar</button></td>
                   </tr>
-                `).join("")}
+                  ${isExp ? `<tr><td colspan="8" style="padding:6px 10px 14px;background:transparent;">${renderExpenseDetailBox(e)}</td></tr>` : ""}`;
+                }).join("")}
               </tbody>
             </table>
           </div>
@@ -2357,15 +2438,17 @@
             <div class="feed" style="margin-bottom:10px;">
               ${bs.dedExpenses.map(e => {
                 const grp = e.expenseGroup === "proveedor" ? `Proveedor · ${e.cfdiUse || "G01"}` : (e.expenseGroup === "inversion" ? `Equipo · ${e.cfdiUse || "I04"}` : "Operativo");
+                const isExp = Boolean(state.expandedExpIds && state.expandedExpIds[e.id]);
                 return `
-                  <div class="feed-row">
+                  <div class="feed-row" style="cursor:pointer;" onclick="toggleExpDetail('${e.id}')">
                     <div class="feed-ava ava-exp">${initials(e.label)}</div>
                     <div class="feed-main">
-                      <div class="feed-title">${esc(e.label)}</div>
-                      <div class="feed-meta">${esc(grp)} · ${fmtDate(e.paidDateIso || e.dateIso)}</div>
+                      <div class="feed-title">${esc(e.label)} <span style="font-size:11px;color:var(--muted);">${isExp ? '▴' : '▾'}</span></div>
+                      <div class="feed-meta">${esc(grp)} · ${fmtDate(e.paidDateIso || e.dateIso)} · IVA ${fmt(typeof e.ivaCents==='number'?e.ivaCents:Math.max(0,(e.amount||0)-Math.round((e.amount||0)/1.16)))}</div>
                     </div>
                     <div class="feed-right"><div class="feed-amt num">${fmt(e.amount)}</div></div>
                   </div>
+                  ${isExp ? `<div style="padding:4px 4px 12px;">${renderExpenseDetailBox(e)}</div>` : ""}
                 `;
               }).join("")}
             </div>
