@@ -813,8 +813,8 @@
               <button type="button" class="ws-btn active" id="wsBtnBusiness" onclick="setWorkspace('business')">Negocio</button>
             </div>
           </div>
-          <input id="xmlFileInput" type="file" accept=".xml" multiple class="hidden" onchange="handleXmlFiles(event)" />
-          <input id="pXmlFileInput" type="file" accept=".xml" multiple class="hidden" onchange="handlePersonalXmlFilesWeb(event)" />
+          <input id="xmlFileInput" type="file" accept=".xml,.zip,text/xml,application/xml,application/zip" multiple class="hidden" onchange="handleXmlFiles(event)" />
+          <input id="pXmlFileInput" type="file" accept=".xml,.zip,text/xml,application/xml,application/zip" multiple class="hidden" onchange="handlePersonalXmlFilesWeb(event)" />
         </div>
       </header>
       <div id="viewRoot" style="display:flex;flex-direction:column;gap:16px;"></div>
@@ -1593,20 +1593,100 @@
     // ======= PARSER XML CFDI 4.0 REAL =======
     function triggerXmlUpload() { const el = document.getElementById("xmlFileInput"); el.value = ""; el.click(); }
     function handleXmlFiles(ev) { const f = Array.from(ev.target.files || []); if (f.length) parseXmlList(f); }
+    async function extractXmlTextsFromZipBuffer(arrayBuffer) {
+      const u8 = new Uint8Array(arrayBuffer);
+      const dv = new DataView(arrayBuffer);
+      const out = [];
+      const dec = new TextDecoder("utf-8", { fatal: false });
+      let eocdPos = -1;
+      for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocdPos = i; break; }
+      }
+      if (eocdPos < 0) return out;
+      const cdCount = dv.getUint16(eocdPos + 10, true);
+      let cdPos = dv.getUint32(eocdPos + 16, true);
+      for (let i = 0; i < cdCount && cdPos + 46 <= u8.length; i++) {
+        if (dv.getUint32(cdPos, true) !== 0x02014b50) break;
+        const method = dv.getUint16(cdPos + 10, true);
+        const compSize = dv.getUint32(cdPos + 20, true);
+        const nameLen = dv.getUint16(cdPos + 28, true);
+        const extraLen = dv.getUint16(cdPos + 30, true);
+        const commentLen = dv.getUint16(cdPos + 32, true);
+        const lfhOffset = dv.getUint32(cdPos + 42, true);
+        const name = dec.decode(u8.subarray(cdPos + 46, cdPos + 46 + nameLen));
+        cdPos += 46 + nameLen + extraLen + commentLen;
+        if (!name.toLowerCase().endsWith(".xml") || name.startsWith("__MACOSX/")) continue;
+        if (lfhOffset + 30 > u8.length || dv.getUint32(lfhOffset, true) !== 0x04034b50) continue;
+        const lNameLen = dv.getUint16(lfhOffset + 26, true);
+        const lExtraLen = dv.getUint16(lfhOffset + 28, true);
+        const dataStart = lfhOffset + 30 + lNameLen + lExtraLen;
+        const compBytes = u8.subarray(dataStart, dataStart + compSize);
+        try {
+          let rawBytes = null;
+          if (method === 0) {
+            rawBytes = compBytes;
+          } else if (method === 8 && typeof DecompressionStream !== "undefined") {
+            const ds = new DecompressionStream("deflate-raw");
+            const w = ds.writable.getWriter();
+            w.write(compBytes);
+            w.close();
+            const buf = await new Response(ds.readable).arrayBuffer();
+            rawBytes = new Uint8Array(buf);
+          }
+          if (rawBytes) out.push({ name, text: dec.decode(rawBytes) });
+        } catch {}
+      }
+      return out;
+    }
+
+    async function expandUploadedXmlFiles(files) {
+      const xmlItems = [];
+      for (const file of files) {
+        const fname = String(file.name || "").toLowerCase();
+        const ftype = String(file.type || "").toLowerCase();
+        let isZip = fname.endsWith(".zip") || ftype.includes("zip");
+        let buf = null;
+        if (!isZip && typeof file.arrayBuffer === "function") {
+          try {
+            buf = await file.arrayBuffer();
+            const u8 = new Uint8Array(buf);
+            if (u8.length >= 2 && u8[0] === 0x50 && u8[1] === 0x4B) isZip = true;
+          } catch {}
+        }
+        if (isZip) {
+          try {
+            if (!buf) buf = await file.arrayBuffer();
+            const inner = await extractXmlTextsFromZipBuffer(buf);
+            xmlItems.push(...inner);
+          } catch {}
+        } else {
+          try {
+            const text = buf ? new TextDecoder("utf-8").decode(buf) : await file.text();
+            xmlItems.push({ name: file.name || "archivo.xml", text });
+          } catch {}
+        }
+      }
+      return xmlItems;
+    }
+
     function handleDrop(ev) {
       ev.preventDefault(); ev.currentTarget.classList.remove("drag");
-      const f = Array.from(ev.dataTransfer.files || []).filter(x => x.name.toLowerCase().endsWith(".xml"));
-      if (f.length) parseXmlList(f); else toast("Suelta archivos .xml CFDI 4.0");
+      const f = Array.from(ev.dataTransfer.files || []).filter(x => {
+        const n = x.name.toLowerCase();
+        return n.endsWith(".xml") || n.endsWith(".zip");
+      });
+      if (f.length) parseXmlList(f); else toast("Suelta archivos .xml o paquetes .zip del SAT");
     }
     async function parseXmlList(files) {
       const b = state.vault.business;
       const myRfc = (b.rfc || "").trim().toUpperCase();
       let added = 0, skipped = 0, replaced = 0;
       const dp = new DOMParser();
+      const expanded = await expandUploadedXmlFiles(files);
 
-      for (const f of files) {
+      for (const f of expanded) {
         try {
-          const doc = dp.parseFromString(await f.text(), "text/xml");
+          const doc = dp.parseFromString(f.text, "text/xml");
           const comp = doc.getElementsByTagName("*")[0];
           if (!comp) { skipped++; continue; }
           const tipo = (comp.getAttribute("TipoDeComprobante") || "I").toUpperCase();
@@ -3756,9 +3836,10 @@
       if (!Array.isArray(v.personalDedXmls)) v.personalDedXmls = [];
       const dp = new DOMParser();
       let payOk = 0, dedOk = 0, skip = 0;
-      for (const f of files) {
+      const expanded = await expandUploadedXmlFiles(files);
+      for (const f of expanded) {
         try {
-          const xml = dp.parseFromString(await f.text(), "text/xml");
+          const xml = dp.parseFromString(f.text, "text/xml");
           const nodes = Array.from(xml.getElementsByTagName("*"));
           const comp = nodes.find(n => n.localName === "Comprobante");
           if (!comp) { skip++; continue; }
