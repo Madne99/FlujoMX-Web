@@ -2928,6 +2928,72 @@
 
 
     // ======= LECTOR OFFLINE DE ACUSES SAT (PDF) =======
+    // ===== PAQUETE 4/14: SALDO INICIAL DE IVA A FAVOR + LECTOR PDF SAT 2026 REAL (ToUnicode CMap 100% OFFLINE) =====
+    async function decompressPdfStream(bytes) {
+      if (typeof DecompressionStream === "undefined") return null;
+      for (const fmt of ["deflate", "deflate-raw"]) {
+        try {
+          const ds = new DecompressionStream(fmt);
+          const writer = ds.writable.getWriter();
+          writer.write(bytes);
+          writer.close();
+          const buf = await new Response(ds.readable).arrayBuffer();
+          return new TextDecoder("latin1").decode(buf);
+        } catch {}
+      }
+      return null;
+    }
+
+    function _parsePdfToUnicodeCMap(st) {
+      const cmap = {};
+      if (!st || (!st.includes("beginbfchar") && !st.includes("beginbfrange"))) return cmap;
+      const decodeHexUtf16 = (hex) => {
+        let out = "";
+        for (let i = 0; i + 3 < hex.length; i += 4) {
+          out += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
+        }
+        return out;
+      };
+      for (const bm of st.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+        for (const m of bm[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+          cmap[parseInt(m[1], 16)] = decodeHexUtf16(m[2]);
+        }
+      }
+      for (const bm of st.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+        for (const m of bm[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+          const a = parseInt(m[1], 16), b = parseInt(m[2], 16), c = parseInt(m[3], 16);
+          for (let k = a; k <= b && (k - a) < 512; k++) cmap[k] = String.fromCharCode(c + (k - a));
+        }
+        for (const m of bm[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[([\s\S]*?)\]/g)) {
+          const a = parseInt(m[1], 16);
+          let idx = 0;
+          for (const vm of m[3].matchAll(/<([0-9A-Fa-f]+)>/g)) {
+            cmap[a + idx] = decodeHexUtf16(vm[1]);
+            idx++;
+          }
+        }
+      }
+      return cmap;
+    }
+
+    function extractTextOpsFromPdfChunk(chunk) {
+      const out = [];
+      const reLit = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+      let m;
+      while ((m = reLit.exec(chunk)) !== null) {
+        const clean = m[1]
+          .replace(/\\n/g, " ")
+          .replace(/\\r/g, " ")
+          .replace(/\\t/g, " ")
+          .replace(/\\\(/g, "(")
+          .replace(/\\\)/g, ")")
+          .replace(/\\\\/g, "\\");
+        if (/[A-Za-z0-9$.,áéíóúñÁÉÍÓÚÑ]/.test(clean)) out.push(clean);
+      }
+      return out.join(" ");
+    }
+
+
     async function extractPdfTextOffline(arrayBuffer) {
       const rawBytes = new Uint8Array(arrayBuffer);
       const latin1 = new TextDecoder("latin1").decode(rawBytes);
