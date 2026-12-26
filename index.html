@@ -1086,7 +1086,7 @@
       if (persSec) persSec.classList.toggle("hidden", !isPers);
       if (sec2Lbl) sec2Lbl.textContent = "Más";
       const topMonthBtn = document.getElementById("topMonthBtn");
-      const isPersYearView = isPers && ["p_payroll", "p_expenses", "p_fiscal"].includes(state.view);
+      const isPersYearView = isPers && ["p_payroll", "p_expenses", "p_fiscal", "reports"].includes(state.view);
       const showTopMonth = isPers
         ? ["p_incomes", "personal", "p_payroll", "p_expenses", "p_fiscal", "calendar", "reports"].includes(state.view)
         : ["home", "fiscal", "calendar", "reports"].includes(state.view);
@@ -1886,7 +1886,7 @@
         personal: "Ingresos", calendar: "Calendario", reports: "Reportes y Contador"
       };
       document.getElementById("pageTitle").textContent = titles[state.view] || "FlujoMX";
-      const isPersYearView = (state.vault.workspace || "business") === "personal" && ["p_payroll", "p_expenses", "p_fiscal"].includes(state.view);
+      const isPersYearView = (state.vault.workspace || "business") === "personal" && ["p_payroll", "p_expenses", "p_fiscal", "reports"].includes(state.view);
       document.getElementById("monthLabel").textContent = isPersYearView ? String(getPersonalTaxYear()) : fmtMonth(state.monthKey);
       document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
       _bizRawCache = new Map();
@@ -2606,6 +2606,94 @@
       `;
     }
 
+    function getCalendarDayEvents(y, m, d, isBiz, bs, ps) {
+      const dim = new Date(y, m, 0).getDate();
+      const dStr = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const evs = [];
+      if (d === 17) evs.push({ cls: "t-warn", short: "SAT Día 17", title: "Declaración mensual SAT (Día 17)", sub: isBiz ? "Fecha límite declaración mensual" : "Fecha límite mensual SAT", amt: null });
+      if (!isBiz && m === 4 && d === 30) evs.push({ cls: "t-warn", short: "SAT Anual 605", title: "Declaración Anual Personas Físicas (605)", sub: "Fecha límite ante el SAT (30 de abril)", amt: null });
+      if (isBiz && bs) {
+        const b = state.vault.business || {};
+        (b.incomeEntries || []).forEach(i => {
+          if (!i) return;
+          if (Array.isArray(i.repPayments) && i.repPayments.length > 0) {
+            i.repPayments.forEach((rp, idx) => {
+              if (String(rp.fechaPagoIso || "").slice(0, 10) === dStr) {
+                evs.push({ cls: "t-ok", short: `REP + ${i.concept}`, title: `${i.concept} (REP #${idx + 1})`, sub: `${i.clientName || "Cliente"} · Complemento de pago`, amt: Number(rp.impPagado) || 0 });
+              }
+            });
+            if (String(i.issueDateIso || "").slice(0, 10) === dStr && i.status === "pending") {
+              evs.push({ cls: "t-warn", short: `PPD ${i.concept}`, title: `${i.concept} (PPD)`, sub: `${i.clientName || "Cliente"} · Pendiente de cobro`, amt: Number(i.netCents) || 0 });
+            }
+          } else if (i.status === "pending") {
+            if (String(i.issueDateIso || "").slice(0, 10) === dStr) {
+              evs.push({ cls: "t-warn", short: `PPD ${i.concept}`, title: `${i.concept} (PPD)`, sub: `${i.clientName || "Cliente"} · Por cobrar`, amt: Number(i.netCents) || 0 });
+            }
+          } else if (String(i.paidDateIso || i.issueDateIso || "").slice(0, 10) === dStr) {
+            evs.push({ cls: "t-ok", short: `+ ${i.concept}`, title: i.concept, sub: `${i.clientName || "Cliente"} · ${i.paymentMethod || "PUE"} cobrado`, amt: Number(i.netCents) || 0 });
+          }
+        });
+        (b.expenses || []).forEach(e => {
+          if (!e) return;
+          if (Array.isArray(e.repPayments) && e.repPayments.length > 0) {
+            e.repPayments.forEach((rp, idx) => {
+              if (String(rp.fechaPagoIso || "").slice(0, 10) === dStr) {
+                evs.push({ cls: "t-mut", short: `REP − ${e.label}`, title: `${e.label} (REP #${idx + 1})`, sub: `${e.expenseGroup || "operativo"} · Pago a proveedor`, amt: -(Number(rp.impPagado) || 0) });
+              }
+            });
+          } else if (String((e.paymentMethod === "PPD" && e.isPaid && e.paidDateIso) ? e.paidDateIso : (e.dateIso || "")).slice(0, 10) === dStr) {
+            evs.push({ cls: "t-mut", short: `− ${e.label}`, title: e.label, sub: `${e.expenseGroup || "operativo"} · ${e.isDeductible ? "Deducible" : "No deducible"}`, amt: -(Number(e.amount) || 0) });
+          }
+        });
+      } else {
+        const payList = (state.vault.personalPayrollXmls || []).filter(p => String(payIso(p)).slice(0, 10) === dStr);
+        payList.forEach(p => {
+          evs.push({ cls: "t-ok", short: `Nómina ${p.employer || ""}`.trim(), title: p.employer || "Recibo de nómina XML", sub: `${p.periodLabel || "CFDI Tipo N"} · ISR ret. ${fmt(p.isrRetCents || 0)}`, amt: Number(p.netCents) || 0 });
+        });
+        const dedList = (state.vault.personalDedXmls || []).filter(dd => String(dd.dateIso || "").slice(0, 10) === dStr).map(evalPersonalDedItemWeb);
+        dedList.forEach(dd => {
+          evs.push({ cls: dd.isNonDeductible ? "t-bad" : "t-info", short: `${dd.cfdiUse} ${dd.concept}`, title: `${dd.cfdiUse} · ${dd.concept}`, sub: `${dd.issuer || "Proveedor"} · ${dd.isNonDeductible ? "No deducible" : "Deducción Art. 151"}`, amt: -(Number(dd.amountCents) || 0) });
+        });
+        if (ps && payList.length === 0 && (d === 15 || d === dim)) {
+          evs.push({ cls: "t-ok", short: "Quincena", title: "Fecha habitual de quincena", sub: "Referencia de pago", amt: null });
+        }
+        if (ps) {
+          ps.debts.forEach(db => {
+            if (db.cutDay === d) evs.push({ cls: "t-info", short: `Corte ${db.label}`, title: `Corte ${db.label}`, sub: "Fecha de corte", amt: null });
+            if (Math.min(dim, db.dueDay || 15) === d) evs.push({ cls: "t-bad", short: `${db.label}`, title: `Pago ${db.label}`, sub: "Fecha límite de pago", amt: -(Number(db.amount) || 0) });
+          });
+        }
+      }
+      return evs;
+    }
+
+    function openCalendarDayModal(dStr) {
+      const [y, m, d] = String(dStr || "").split("-").map(Number);
+      if (!y || !m || !d) return;
+      const isBiz = (state.vault.workspace || "business") === "business";
+      const bs = isBiz ? bizSum() : null;
+      const ps = !isBiz ? persSum() : null;
+      const evs = getCalendarDayEvents(y, m, d, isBiz, bs, ps);
+      openModal(`
+        <h3>${d} de ${MONTHS_ES[m - 1]} ${y}</h3>
+        <p class="card-sub" style="margin:4px 0 14px;">${isBiz ? "Movimientos fiscales del negocio" : "Movimientos fiscales personales (605)"}</p>
+        ${evs.length === 0 ? `<div class="card-sub" style="padding:18px 0;text-align:center;">Sin eventos registrados en este día.</div>` : `
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;">
+            ${evs.map(ev => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--sub);">
+                <div style="min-width:0;">
+                  <div style="font-weight:700;font-size:13px;">${esc(ev.title)}</div>
+                  <div class="card-sub" style="font-size:11.5px;">${esc(ev.sub || "")}</div>
+                </div>
+                ${ev.amt != null ? `<strong class="num ${ev.amt >= 0 ? 'c-emerald' : ''}" style="white-space:nowrap;">${ev.amt >= 0 ? "+" : "-"}${fmt(Math.abs(ev.amt))}</strong>` : `<span class="tag ${ev.cls}">SAT</span>`}
+              </div>
+            `).join("")}
+          </div>
+        `}
+        <div class="modal-actions"><button class="btn btn-dark" onclick="closeModal()">Cerrar</button></div>
+      `);
+    }
+
     function viewCalendar() {
       const [y, m] = state.monthKey.split("-").map(Number);
       const dim = new Date(y, m, 0).getDate();
@@ -2617,29 +2705,20 @@
       for (let i = 0; i < off; i++) cells.push(`<div class="cal-cell empty"></div>`);
       for (let d = 1; d <= dim; d++) {
         const dStr = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-        const evs = [];
-        if (d === 17) evs.push(`<div class="cal-ev t-warn">SAT Día 17</div>`);
-        if (isBiz && bs) {
-          bs.paidInc.forEach(i => { if ((i.paidDateIso || i.issueDateIso) === dStr) evs.push(`<div class="cal-ev t-ok">+ ${esc(i.concept)}</div>`); });
-          bs.pendingInc.forEach(i => { if (i.issueDateIso === dStr) evs.push(`<div class="cal-ev t-warn">PPD ${esc(i.concept)}</div>`); });
-          bs.monthExp.forEach(e => { if (e.dateIso === dStr) evs.push(`<div class="cal-ev t-mut">− ${esc(e.label)}</div>`); });
-        } else if (ps) {
-          if (d === 15 || d === dim) evs.push(`<div class="cal-ev t-ok">Nómina</div>`);
-          ps.debts.forEach(db => {
-            if (db.cutDay === d) evs.push(`<div class="cal-ev t-info">Corte ${esc(db.label)}</div>`);
-            if (Math.min(dim, db.dueDay || 15) === d) evs.push(`<div class="cal-ev t-bad">${esc(db.label)}</div>`);
-          });
-        }
+        const evs = getCalendarDayEvents(y, m, d, isBiz, bs, ps);
         const isToday = y === NOW.getFullYear() && (m - 1) === NOW.getMonth() && d === NOW.getDate();
-        cells.push(`<div class="cal-cell ${isToday?'today':''}"><div class="cal-d num">${d}</div>${evs.slice(0, 3).join("")}${evs.length > 3 ? `<div class="cal-ev t-mut">+${evs.length - 3} más</div>` : ""}</div>`);
+        cells.push(`<div class="cal-cell ${isToday?'today':''}" style="cursor:pointer;" onclick="openCalendarDayModal('${dStr}')"><div class="cal-d num">${d}</div>${evs.slice(0, 3).map(ev => `<div class="cal-ev ${ev.cls}">${esc(ev.short)}</div>`).join("")}${evs.length > 3 ? `<div class="cal-ev t-mut">+${evs.length - 3} más</div>` : ""}</div>`);
       }
       const legend = isBiz
-        ? `<span class="tag t-ok">Ingreso</span><span class="tag t-warn">PPD / SAT 17</span><span class="tag t-mut">Gasto</span>`
-        : `<span class="tag t-ok">Nómina</span><span class="tag t-warn">SAT 17</span><span class="tag t-info">Corte TDC</span><span class="tag t-bad">Pago</span>`;
+        ? `<span class="tag t-ok">Ingreso / REP</span><span class="tag t-warn">PPD / SAT 17</span><span class="tag t-mut">Gasto</span>`
+        : `<span class="tag t-ok">Nómina XML</span><span class="tag t-info">Deducción D01–D10</span><span class="tag t-warn">SAT</span><span class="tag t-bad">Pago / No ded.</span>`;
       return `
         <div class="card">
           <div class="card-head">
-            <h2 class="card-h">${MONTHS_ES[m - 1]} ${y} · ${isBiz ? "Negocio" : "Personal"}</h2>
+            <div>
+              <h2 class="card-h">${MONTHS_ES[m - 1]} ${y} · ${isBiz ? "Negocio" : "Personal"}</h2>
+              <div class="card-sub">Toca cualquier día para ver el detalle completo</div>
+            </div>
             <div class="chips">${legend}</div>
           </div>
           <div class="cal-grid">
@@ -2652,11 +2731,11 @@
 
     function viewReports() {
       const isBiz = (state.vault.workspace || "business") === "business";
-      const yr = state.monthKey.slice(0, 4);
+      const yr = isBiz ? state.monthKey.slice(0, 4) : String(getPersonalTaxYear());
       if (!isBiz) {
         return `
           <div class="grid-2">
-            <div class="card"><h3 class="card-h">Declaración Anual Personal (.XLSX)</h3><p class="card-sub" style="margin:6px 0 16px;">Libro real de Excel con 3 pestañas: Resumen Declaración Anual ${yr}, Recibos de Nómina y Deducciones D01–D10.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPersonalAnnualXlsx()">↓ Descargar Excel .xlsx</button></div>
+            <div class="card"><h3 class="card-h">Declaración Anual Personal ${yr} (.XLSX)</h3><p class="card-sub" style="margin:6px 0 16px;">Libro real de Excel con 3 pestañas: Resumen Declaración Anual ${yr}, Recibos de Nómina y Deducciones D01–D10.</p><button class="btn btn-dark" style="width:100%;" onclick="exportPersonalAnnualXlsx()">↓ Descargar Excel ${yr} .xlsx</button></div>
             <div class="card"><h3 class="card-h">Personal y Deudas (.CSV)</h3><p class="card-sub" style="margin:6px 0 16px;">Resumen rápido de gastos recurrentes y deudas configuradas en tu app.</p><button class="btn btn-soft" style="width:100%;" onclick="exportPers()">↓ Descargar CSV</button></div>
           </div>
         `;
@@ -4238,12 +4317,13 @@
       const annualIsrCents = Math.round((b.fixed + Math.max(0, monthlyPesos - b.low) * b.pct) * 12 * 100);
       return satRound(annualIsrCents);
     }
+    const payIso = (p) => String(p?.payDateIso || p?.dateIso || p?.xmlMeta?.fechaPago || "");
     function computePersonalAnnualWeb(yearOpt) {
       const v = state.vault;
       const yr = Number(yearOpt || getPersonalTaxYear());
       const payrolls = (Array.isArray(v.personalPayrollXmls) ? v.personalPayrollXmls : [])
-        .filter(p => Number(p.year || (p.payDateIso||"").slice(0,4)) === yr)
-        .sort((a, b) => String(b.payDateIso || "").localeCompare(String(a.payDateIso || "")));
+        .filter(p => Number(p.year || payIso(p).slice(0,4)) === yr)
+        .sort((a, b) => payIso(b).localeCompare(payIso(a)));
       const dedsAll = (Array.isArray(v.personalDedXmls) ? v.personalDedXmls : [])
         .filter(d => Number(d.year || (d.dateIso||"").slice(0,4)) === yr)
         .map(evalPersonalDedItemWeb)
@@ -4424,7 +4504,7 @@
             const payDate = (nom?.getAttribute("FechaPago") || fecha).slice(0, 10);
             v.personalPayrollXmls.unshift({
               id: "pxml_" + Date.now() + Math.random().toString(36).slice(2,5),
-              uuid, year: parseInt(payDate.slice(0,4),10) || yr, payDateIso: payDate,
+              uuid, year: parseInt(payDate.slice(0,4),10) || yr, payDateIso: payDate, dateIso: payDate,
               periodLabel: `${nom?.getAttribute("FechaInicialPago")||""} → ${nom?.getAttribute("FechaFinalPago")||""}`.trim(),
               employer: (emisor?.getAttribute("Nombre") || "Patrón").slice(0, 40),
               employerRfc: (emisor?.getAttribute("Rfc") || "").toUpperCase(),
@@ -4506,7 +4586,7 @@
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--muted);">
             <span>Patrón: <strong style="color:var(--text);">${esc(p.employer || "Patrón")}</strong>${p.employerRfc ? ` (${esc(p.employerRfc)})` : ""}</span>
-            <span>Pago: <strong class="num" style="color:var(--text);">${fmtDate(p.payDateIso)}</strong></span>
+            <span>Pago: <strong class="num" style="color:var(--text);">${fmtDate(payIso(p))}</strong></span>
             ${p.periodLabel ? `<span>Periodo: <strong style="color:var(--text);">${esc(p.periodLabel)}</strong></span>` : ""}
             ${p.dailyWageCents ? `<span>SDI: <strong class="num" style="color:var(--text);">${fmt(p.dailyWageCents)}</strong></span>` : ""}
             ${p.uuid ? `<span>UUID: <strong class="num" style="color:var(--text);">${esc(p.uuid)}</strong></span>` : ""}
@@ -4546,6 +4626,7 @@
     }
     function openLaborModal() {
       const { lb } = computeLaborBenefitsWeb();
+      const curM = lb.isrMethod === "art96" ? "art96" : "art174";
       openModal(`
         <h3>Configurar prestaciones LFT</h3>
         <div class="field"><label>Fecha de ingreso laboral</label><input id="lb_h" type="date" class="inp num" value="${esc(lb.hireDateIso || "")}" /></div>
@@ -4553,7 +4634,15 @@
           <div class="field"><label>Salario diario bruto ($)</label><input id="lb_d" class="inp num" value="${lb.dailyGrossOverrideCents ? (lb.dailyGrossOverrideCents/100).toFixed(2) : ""}" placeholder="Auto desde XML" /></div>
           <div class="field"><label>Días de aguinaldo</label><input id="lb_a" type="number" min="15" class="inp num" value="${lb.aguinaldoDays || 15}" /></div>
         </div>
-        <div class="field"><label>% Prima vacacional (mín. 25% LFT)</label><input id="lb_p" type="number" min="25" class="inp num" value="${lb.primaPct || 25}" /></div>
+        <div class="row2">
+          <div class="field"><label>% Prima vacacional (mín. 25% LFT)</label><input id="lb_p" type="number" min="25" class="inp num" value="${lb.primaPct || 25}" /></div>
+          <div class="field"><label>Método ISR aguinaldo / prima</label>
+            <select id="lb_m" class="inp">
+              <option value="art174" ${curM==="art174"?"selected":""}>Art. 174 RLISR (Recomendado)</option>
+              <option value="art96" ${curM==="art96"?"selected":""}>Art. 96 LISR (Tabla mensual)</option>
+            </select>
+          </div>
+        </div>
         <div class="modal-actions"><button class="btn btn-soft" onclick="closeModal()">Cancelar</button><button class="btn btn-dark" onclick="saveLaborModal()">Guardar</button></div>
       `);
     }
@@ -4564,6 +4653,7 @@
       v.laborBenefits.dailyGrossOverrideCents = toCents(document.getElementById("lb_d").value);
       v.laborBenefits.aguinaldoDays = Math.max(15, parseInt(document.getElementById("lb_a").value, 10) || 15);
       v.laborBenefits.primaPct = Math.max(25, parseInt(document.getElementById("lb_p").value, 10) || 25);
+      v.laborBenefits.isrMethod = document.getElementById("lb_m")?.value === "art96" ? "art96" : "art174";
       closeModal(); schedulePush(); render(); toast("✓ Prestaciones actualizadas");
     }
 
@@ -4571,8 +4661,8 @@
       const ps = persSum();
       const pa = computePersonalAnnualWeb();
       const monthPays = (state.vault.personalPayrollXmls || [])
-        .filter(p => getMk(p.payDateIso) === state.monthKey)
-        .sort((a, b) => String(b.payDateIso || "").localeCompare(String(a.payDateIso || "")));
+        .filter(p => getMk(payIso(p)) === state.monthKey)
+        .sort((a, b) => payIso(b).localeCompare(payIso(a)));
       return `
         <div class="grid-3">
           <div class="card card-tight">
@@ -4602,7 +4692,7 @@
               return `
                 <div class="feed-row" style="cursor:pointer;" onclick="togglePayDetail('${p.id}')">
                   <div class="feed-ava ava-inc">N</div>
-                  <div class="feed-main"><div class="feed-title">${esc(p.employer || "Nómina")} <span style="font-size:11px;color:var(--muted);">${isExp ? "▴" : "▾"}</span></div><div class="feed-meta">${esc(p.periodLabel || fmtDate(p.payDateIso))} · ISR ret. ${fmt(p.isrRetCents||0)}</div></div>
+                  <div class="feed-main"><div class="feed-title">${esc(p.employer || "Nómina")} <span style="font-size:11px;color:var(--muted);">${isExp ? "▴" : "▾"}</span></div><div class="feed-meta">${esc(p.periodLabel || fmtDate(payIso(p)))} · ISR ret. ${fmt(p.isrRetCents||0)}</div></div>
                   <div class="feed-right"><div class="feed-amt num c-emerald">+${fmt(p.netCents || 0)}</div></div>
                 </div>
                 ${isExp ? `<div style="padding:4px 0 12px;">${renderPayrollDetailBox(p)}</div>` : ""}`;
@@ -4677,7 +4767,7 @@
                   const isExp = !!state.expandedPayIds[p.id];
                   return `
                   <tr style="cursor:pointer;" onclick="togglePayDetail('${p.id}')">
-                    <td class="num">${fmtDate(p.payDateIso)}</td>
+                    <td class="num">${fmtDate(payIso(p))}</td>
                     <td><strong>${esc(p.employer||"Patrón")}</strong> <span style="font-size:11px;color:var(--muted);">${isExp ? "▴" : "▾"}</span><div class="sub-line">${esc(p.periodLabel||"")}</div></td>
                     <td class="r num">${fmt(p.gravadoCents||0)}</td>
                     <td class="r num">${fmt(p.exentoCents||0)}</td>
@@ -4845,7 +4935,7 @@
           name: "Recibos Nomina",
           rows: [
             hdr(["Fecha pago", "Patrón", "Gravado", "Exento", "IMSS", "ISR Ret.", "Neto"]),
-            ...pa.payrolls.map(p => [p.payDateIso, p.employer, mxn(p.gravadoCents), mxn(p.exentoCents), mxn(p.imssCents), mxn(p.isrRetCents), mxn(p.netCents)])
+            ...pa.payrolls.map(p => [payIso(p), p.employer, mxn(p.gravadoCents), mxn(p.exentoCents), mxn(p.imssCents), mxn(p.isrRetCents), mxn(p.netCents)])
           ]
         },
         {
