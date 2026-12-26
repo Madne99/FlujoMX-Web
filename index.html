@@ -3934,13 +3934,79 @@
     }
     function triggerPersonalXmlUpload() { document.getElementById("pXmlFileInput")?.click(); }
     function normalizeIeduLevel(raw) {
-      const s = String(raw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const s = String(raw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      if (!s) return "";
       if (s.includes("preescolar")) return "Preescolar";
       if (s.includes("primaria")) return "Primaria";
       if (s.includes("secundaria")) return "Secundaria";
       if (s.includes("profesional")) return "Profesional";
       if (s.includes("bachillerato") || s.includes("preparatoria")) return "Bachillerato";
-      return "Bachillerato";
+      return String(raw).trim();
+    }
+    function isPharmacyMedicationD01Web({ usoCfdi = "", claveProdServ = "", emisorNombre = "", desc = "", allConceptCodes = [], allConceptDescs = [] } = {}) {
+      const uso = String(usoCfdi || "").trim().toUpperCase();
+      if (uso !== "D01") return false;
+      const em = String(emisorNombre || "").toLowerCase();
+      if (/\b(hospital|clinica|clínica|sanatorio|centro medico|centro médico|medica sur|angeles|star medica|christus|muguerza)\b/.test(em)) return false;
+      const codes = [String(claveProdServ || "").trim(), ...(Array.isArray(allConceptCodes) ? allConceptCodes.map(c => String(c || "").trim()) : [])].filter(Boolean);
+      if (codes.some(c => c.startsWith("51"))) return true;
+      const allDesc = [String(desc || ""), ...(Array.isArray(allConceptDescs) ? allConceptDescs.map(d => String(d || "")) : [])].join(" ").toLowerCase();
+      const txt = `${em} ${allDesc}`;
+      if (!em && /\b(hospital|clinica|clínica|sanatorio|centro medico|centro médico|medica sur|angeles|star medica|christus|muguerza)\b/.test(txt)) return false;
+      return /\b(farmacias?|simicun|similares|del ahorro|benavides|san pablo|f\.?\s*guadalajara|botic\w*|medicament\w*|tabletas?|tab\b|c[aá]psulas?|jarabes?|suspensi[oó]n|inyectables?|deflazacort|paracetamol|ibuprofeno|amoxicilina|omeprazol|\d+\s?mg\b)/.test(txt);
+    }
+    function isOpticalLensesD01Web({ usoCfdi = "", claveProdServ = "", emisorNombre = "", desc = "", allConceptCodes = [], allConceptDescs = [], isOpticalLenses = false } = {}) {
+      if (isOpticalLenses) return true;
+      const uso = String(usoCfdi || "").trim().toUpperCase();
+      if (uso !== "D01") return false;
+      const codes = [String(claveProdServ || "").trim(), ...(Array.isArray(allConceptCodes) ? allConceptCodes.map(c => String(c || "").trim()) : [])].filter(Boolean);
+      if (codes.some(c => c.startsWith("421429"))) return true;
+      const allDesc = [String(desc || ""), ...(Array.isArray(allConceptDescs) ? allConceptDescs.map(d => String(d || "")) : [])].join(" ");
+      const txt = `${String(emisorNombre || "")} ${allDesc}`.toLowerCase();
+      return /\b(lentes?|optica|óptica|anteojos|armazon|armazón|oftalmico|oftálmico|graduad[oa]s?|devlyn|ben\s*&\s*frank|lux\b)\b/.test(txt);
+    }
+    function evalPersonalDedItemWeb(d) {
+      const uso = String(d.cfdiUse || "").trim().toUpperCase();
+      const isD = uso.startsWith("D");
+      const isCash = d.isCash === true || String(d.formaPago || "").trim() === "01";
+      const meta = d.xmlMeta || {};
+      const pharm = uso === "D01" && isPharmacyMedicationD01Web({
+        usoCfdi: uso,
+        claveProdServ: d.claveProdServ || meta.claveProdServ || "",
+        allConceptCodes: d.allConceptCodes || meta.allConceptCodes || [],
+        allConceptDescs: d.allConceptDescs || meta.allConceptDescs || [],
+        emisorNombre: d.issuer || meta.emisorNombre || "",
+        desc: d.concept || ""
+      });
+      const lens = uso === "D01" && isOpticalLensesD01Web({
+        usoCfdi: uso,
+        claveProdServ: d.claveProdServ || meta.claveProdServ || "",
+        allConceptCodes: d.allConceptCodes || meta.allConceptCodes || [],
+        allConceptDescs: d.allConceptDescs || meta.allConceptDescs || [],
+        emisorNombre: d.issuer || meta.emisorNombre || "",
+        desc: d.concept || "",
+        isOpticalLenses: Boolean(d.isOpticalLenses)
+      });
+      const normLvl = uso === "D10" ? normalizeIeduLevel(d.eduLevel || meta.eduLevel || "") : "";
+      let isNonDed = Boolean(d.isNonDeductible);
+      let reason = d.nonDedReason || "";
+      if (!isD) {
+        isNonDed = true;
+        reason = reason || `Uso CFDI "${uso || "—"}" no corresponde a deducción personal (se requiere D01–D10).`;
+      } else if (isCash) {
+        isNonDed = true;
+        reason = reason || "Pagado en efectivo (01): las deducciones personales requieren tarjeta, transferencia o cheque (Art. 151 LISR).";
+      } else if (pharm) {
+        isNonDed = true;
+        reason = reason || "Medicamentos en farmacia (D01): el SAT solo permite deducir medicinas incluidas en facturas de hospital (Art. 151-I LISR).";
+      } else if (uso === "D10" && d.hasIedu === false) {
+        isNonDed = true;
+        reason = reason || "Colegiatura (D10) sin complemento educativo IEDU (CURP, nivel y RVOE obligatorios).";
+      } else if (uso === "D10" && normLvl && !D10_EDU_CAPS_CENTS[normLvl]) {
+        isNonDed = true;
+        reason = reason || `Nivel "${normLvl}" no aplica: el estímulo D10 solo cubre Preescolar hasta Bachillerato.`;
+      }
+      return { ...d, cfdiUse: uso || d.cfdiUse, eduLevel: normLvl || d.eduLevel || "", isOpticalLenses: lens, isNonDeductible: isNonDed, nonDedReason: reason };
     }
     function getLftVacDays(years) {
       const y = Math.floor(years);
@@ -4016,6 +4082,7 @@
         .sort((a, b) => String(b.payDateIso || "").localeCompare(String(a.payDateIso || "")));
       const dedsAll = (Array.isArray(v.personalDedXmls) ? v.personalDedXmls : [])
         .filter(d => Number(d.year || (d.dateIso||"").slice(0,4)) === yr)
+        .map(evalPersonalDedItemWeb)
         .sort((a, b) => String(b.dateIso || "").localeCompare(String(a.dateIso || "")));
       const hasRealPayroll = payrolls.length > 0;
       let annualGravadoCents = 0, annualExentoCents = 0, annualIsrRetCents = 0, annualSubsidioCents = 0;
@@ -4043,7 +4110,7 @@
         else if (d.cfdiUse === "D03") d03 += amt;
         else if (d.cfdiUse === "D04") d04 += amt;
         else if (d.cfdiUse === "D10") {
-          const lvl = normalizeIeduLevel(d.eduLevel || "Bachillerato");
+          const lvl = normalizeIeduLevel(d.eduLevel || "Bachillerato") || "Bachillerato";
           const k = `${(d.eduCurp||"").toUpperCase()}|${lvl}`;
           const prev = d10Map.get(k) || { lvl, sum: 0 };
           prev.sum += amt; d10Map.set(k, prev);
@@ -4150,34 +4217,35 @@
           } else {
             if (uuid && v.personalDedXmls.some(d => (d.uuid || "").toUpperCase() === uuid)) { skip++; continue; }
             const uso = (receptor?.getAttribute("UsoCFDI") || "").toUpperCase();
-            if (!uso.startsWith("D")) { skip++; continue; }
+            if (!uso) { skip++; continue; }
             if (replaces.length) {
               const before = v.personalDedXmls.length;
               v.personalDedXmls = v.personalDedXmls.filter(d => !replaces.includes((d.uuid || "").toUpperCase()));
               replaced += Math.max(0, before - v.personalDedXmls.length);
             }
             const forma = comp.getAttribute("FormaPago") || "03";
-            const concepto = nodes.find(n => n.localName === "Concepto");
+            const conceptos = nodes.filter(n => n.localName === "Concepto");
+            const concepto = conceptos[0];
             const desc = (concepto?.getAttribute("Descripcion") || f.name).slice(0, 60);
+            const claveProdServ = concepto?.getAttribute("ClaveProdServ") || "";
+            const allConceptCodes = conceptos.map(c => c.getAttribute("ClaveProdServ") || "").filter(Boolean);
+            const allConceptDescs = conceptos.map(c => c.getAttribute("Descripcion") || "").filter(Boolean);
             const emName = (emisor?.getAttribute("Nombre") || "").slice(0, 40);
             const emRfc = (emisor?.getAttribute("Rfc") || "").toUpperCase();
             const tot = Math.round((parseFloat(comp.getAttribute("Total")) || 0) * 100);
-            const isCash = forma === "01";
-            const isPharm = uso === "D01" && /farmacia|guadalajara|benavides|ahorro|similares|san pablo/i.test(emName) && !/hospital|cl[ií]nica|m[eé]dic/i.test(emName);
-            const isLens = uso === "D01" && /lente|armaz[oó]n|[oó]ptic/i.test(`${desc} ${emName}`);
-            const nonDed = isCash || isPharm;
             const iedu = nodes.find(n => n.localName === "instEducativas");
+            const hasIedu = Boolean(iedu);
             const eduLevel = uso === "D10" ? normalizeIeduLevel(iedu?.getAttribute("nivelEducativo") || "") : "";
             const eduCurp = uso === "D10" ? String(iedu?.getAttribute("CURP") || "").toUpperCase() : "";
             const eduStudent = uso === "D10" ? String(iedu?.getAttribute("nombreAlumno") || "").slice(0, 48) : "";
-            v.personalDedXmls.unshift({
+            const evaluated = evalPersonalDedItemWeb({
               id: "pded_" + Date.now() + Math.random().toString(36).slice(2,5),
-              uuid, year: yr, dateIso: fecha, cfdiUse: uso, formaPago: forma,
+              uuid, year: yr, dateIso: fecha, cfdiUse: uso, formaPago: forma, isCash: forma === "01",
+              claveProdServ, allConceptCodes, allConceptDescs,
               issuer: emName || "Proveedor", issuerRfc: emRfc, concept: desc, amountCents: tot,
-              eduLevel, eduCurp, eduStudent,
-              isOpticalLenses: isLens, isNonDeductible: nonDed,
-              nonDedReason: isCash ? "Pagado en efectivo (Art. 151 LISR)" : (isPharm ? "Medicamento en farmacia no deducible (solo en hospital/clínica)" : "")
+              hasIedu, eduLevel, eduCurp, eduStudent
             });
+            v.personalDedXmls.unshift(evaluated);
             dedOk++;
           }
         } catch { skip++; }
