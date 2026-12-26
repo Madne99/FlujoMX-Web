@@ -2073,14 +2073,16 @@
                           <div><span class="tag t-info">Factura original PPD</span> <strong style="margin-left:6px;">Emitida ${fmtDate(i.issueDateIso)}</strong>${i.uuid ? ` <span style="color:var(--muted);">· UUID ${esc(i.uuid.slice(0,13))}…</span>` : ""}</div>
                           <strong class="num">${fmt(i.netCents || 0)}</strong>
                         </div>
-                        ${reps.length === 0 ? `<div class="rep-rel-item"><span style="color:var(--muted);">Aún no hay Complementos de Pago (Tipo P) ligados. Al subir el XML del REP, se enlaza automáticamente aquí.</span><span class="tag t-warn">Pendiente</span></div>` : reps.map((rp, idx) => `
-                          <div class="rep-rel-item">
-                            <div><span class="tag t-ok">REP #${idx + 1}</span> <strong style="margin-left:6px;">Pagado ${fmtDate(rp.fechaPagoIso)}</strong>${rp.repUuid ? ` <span style="color:var(--muted);">· UUID ${esc(String(rp.repUuid).slice(0,13))}…</span>` : ""}</div>
+                        ${reps.length === 0 ? `<div class="rep-rel-item"><span style="color:var(--muted);">Aún no hay Complementos de Pago (Tipo P) ligados. Al subir el XML del REP, se enlaza automáticamente aquí.</span><span class="tag t-warn">Pendiente</span></div>` : reps.map((rp, idx) => {
+                          const isCurMk = getMk(rp.fechaPagoIso) === state.monthKey;
+                          return `
+                          <div class="rep-rel-item" style="${isCurMk ? 'background:var(--emerald-soft);padding:7px 10px;border-radius:10px;border-bottom:none;' : ''}">
+                            <div><span class="tag t-ok">REP #${idx + 1}</span> <strong style="margin-left:6px;">Pagado ${fmtDate(rp.fechaPagoIso)}</strong>${rp.repUuid ? ` <span style="color:var(--muted);">· UUID ${esc(String(rp.repUuid).slice(0,13))}…</span>` : ""}${isCurMk ? ` <span class="tag t-ok" style="margin-left:6px;">Aplica en este mes</span>` : ""}</div>
                             <strong class="num c-emerald">+${fmt(rp.impPagado || 0)}</strong>
-                          </div>
-                        `).join("")}
+                          </div>`;
+                        }).join("")}
                         <div class="rep-rel-item" style="font-weight:700;">
-                          <span>${remain <= 100 && i.status === 'paid' ? '✓ Factura liquidada al 100%' : 'Saldo pendiente por cobrar'}</span>
+                          <span>${remain <= 100 && i.status === 'paid' ? `✓ Factura liquidada al 100%${reps.length ? ` (${reps.length + 1} comprobantes ligados)` : ''}` : 'Saldo pendiente por cobrar'}</span>
                           <span class="num ${remain <= 100 && i.status === 'paid' ? 'c-emerald' : 'c-amber'}">${remain <= 100 && i.status === 'paid' ? '$0.00' : fmt(remain)}</span>
                         </div>
                       </div>
