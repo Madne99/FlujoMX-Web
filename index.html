@@ -668,7 +668,10 @@
       </div>
       <div class="qr-code-txt num" id="qrCodeLabel">--- ---</div>
       <div class="card-sub" id="qrStatusLabel" style="margin-top:4px;">Esperando autorización…</div>
-      <button type="button" class="btn btn-soft btn-sm" style="margin-top:12px;" onclick="createQrSession()">↻ Nuevo código</button>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;">
+        <button type="button" class="btn btn-soft btn-sm" id="btnNewQr" onclick="createQrSession()">↻ Nuevo código</button>
+        <button type="button" class="btn btn-soft btn-sm" id="coverLangBtn" onclick="toggleLang()">🌐 English</button>
+      </div>
     </div>
   </div>
 
@@ -757,7 +760,10 @@
             <button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>
           </div>
         </div>
-        <button class="btn btn-soft btn-sm" style="width:100%;" onclick="toggleDark()" id="themeToggleBtn">🌙 Modo oscuro</button>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+          <button class="btn btn-soft btn-sm" style="width:100%;" onclick="toggleDark()" id="themeToggleBtn">🌙 Modo oscuro</button>
+          <button class="btn btn-soft btn-sm" onclick="toggleLang()" id="langToggleBtn" title="Cambiar idioma / Switch language">🌐 EN</button>
+        </div>
         <div class="side-links">
           <a href="https://madne99.github.io/FlujoMX-Legal/" target="_blank" rel="noopener">Sitio</a>
           <a href="https://madne99.github.io/FlujoMX-Legal/guia.html" target="_blank" rel="noopener">Guía</a>
@@ -807,7 +813,9 @@
     const SUPABASE_KEY = "sb_publishable_TLZTY73FAxKqCxJkzErR8Q_YpfcOmfj";
     const WEB_SESSION_KEY = "flujomx_web_session_v1";
     const MONTHS_ES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+    const MONTHS_EN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
     const MONTHS_SHORT = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+    const MONTHS_SHORT_EN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     const NOW = new Date();
     const TODAY_ISO = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, "0")}-${String(NOW.getDate()).padStart(2, "0")}`;
     const CURRENT_MK = TODAY_ISO.slice(0, 7);
@@ -863,10 +871,19 @@
       };
     }
 
+    const _initLang = (() => {
+      try {
+        const s = localStorage.getItem("flujomx_web_lang");
+        if (s === "en" || s === "es") return s;
+      } catch {}
+      return String(navigator.language || "").toLowerCase().startsWith("en") ? "en" : "es";
+    })();
+
     const state = {
       view: "home",
       monthKey: CURRENT_MK,
       dark: false,
+      lang: _initLang,
       searchInc: "",
       filterInc: "all",
       expandedRepIds: {},
@@ -882,7 +899,8 @@
       vault: createDemoVault()
     };
 
-    // ======= UTILIDADES =======
+    // ======= UTILIDADES + I18N (ES / EN) =======
+    const tr = (es, en) => (state.lang === "en" ? en : es);
     const fmt = (c) => `${c < 0 ? "-" : ""}$${(Math.abs(Number(c) || 0) / 100).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const fmtHero = (c) => {
       const neg = c < 0 ? "-" : "";
@@ -902,13 +920,350 @@
       return Number.isFinite(n) ? n : 0;
     };
     const toCents = (v) => Math.round(parseMoney(v) * 100);
-    const fmtMonth = (mk) => { const [y, m] = mk.split("-").map(Number); return `${MONTHS_SHORT[(m||1)-1]} ${y}`; };
+    const fmtMonth = (mk) => { const [y, m] = mk.split("-").map(Number); return `${(state.lang === "en" ? MONTHS_SHORT_EN : MONTHS_SHORT)[(m||1)-1]} ${y}`; };
     const fmtDate = (iso) => (!iso || iso.length < 10) ? "—" : `${iso.slice(8,10)}/${iso.slice(5,7)}/${iso.slice(2,4)}`;
     const initials = (txt) => String(txt || "FX").trim().split(/\s+/).slice(0,2).map(w => w[0] || "").join("").toUpperCase();
     const getMk = (iso) => (typeof iso === "string" && /^\d{4}-\d{2}/.test(iso)) ? iso.slice(0, 7) : CURRENT_MK;
+
+    const WEB_EN_EXACT = {
+      "Escanea con tu app": "Scan with your app",
+      "Generando QR…": "Generating QR…",
+      "Esperando autorización…": "Waiting for authorization…",
+      "↻ Nuevo código": "↻ New code",
+      "Negocio": "Business",
+      "Negocios · Web": "Business · Web",
+      "Personal · Web": "Personal · Web",
+      "Personal · 605": "Personal · 605",
+      "Inicio": "Home",
+      "Facturas e Ingresos": "Invoices & Income",
+      "Gastos y Proveedores": "Expenses & Suppliers",
+      "Apartado SAT": "SAT Tax Hub",
+      "Apartado SAT · Declaración Anual": "SAT Tax Hub · Annual Return",
+      "Configuración": "Settings",
+      "Ingresos": "Income",
+      "Nómina": "Payroll",
+      "Nómina y Prestaciones": "Payroll & Benefits",
+      "Gastos": "Expenses",
+      "Gastos y Deducciones": "Expenses & Deductions",
+      "Más": "More",
+      "Calendario": "Calendar",
+      "Reportes y Contador": "Reports & Accountant",
+      "Sin sesión": "Signed out",
+      "Sin enlazar": "Not linked",
+      "Sincronizando…": "Syncing…",
+      "Enlazado · Cuenta FlujoMX": "Linked · FlujoMX Account",
+      "Error de conexión": "Connection error",
+      "Enlazar con tu app": "Link with your app",
+      "Salir": "Sign out",
+      "🌙 Modo oscuro": "🌙 Dark mode",
+      "☀️ Modo claro": "☀️ Light mode",
+      "Sitio": "Site",
+      "Guía": "Guide",
+      "Privacidad": "Privacy",
+      "⬆ Subir XML": "⬆ Upload XML",
+      "+ Nuevo ingreso": "+ New income",
+      "+ Nuevo gasto": "+ New expense",
+      "Mes actual": "Current month",
+      "Año actual": "Current year",
+      "Cerrar": "Close",
+      "Cancelar": "Cancel",
+      "Guardar": "Save",
+      "Guardar cambios": "Save changes",
+      "Eliminar": "Delete",
+      "Borrar": "Delete",
+      "Editar": "Edit",
+      "Cobrar": "Mark paid",
+      "Pagar": "Mark paid",
+      "Cobrado": "Collected",
+      "Pendiente": "Pending",
+      "Deducible": "Deductible",
+      "No deducible": "Non-deductible",
+      "Deducible Art. 151": "Deductible (Art. 151)",
+      "Todas": "All",
+      "Deducibles": "Deductible",
+      "No deducibles": "Non-deductible",
+      "PPD por cobrar": "PPD Receivable",
+      "Fecha": "Date",
+      "Concepto / Cliente": "Concept / Client",
+      "Concepto / Proveedor": "Concept / Supplier",
+      "Concepto / Emisor": "Concept / Issuer",
+      "Patrón / Periodo": "Employer / Period",
+      "Método": "Method",
+      "Grupo": "Group",
+      "Estatus": "Status",
+      "Uso CFDI": "CFDI Use",
+      "Subtotal": "Subtotal",
+      "Retenciones": "Withholdings",
+      "Neto": "Net",
+      "Total": "Total",
+      "Monto": "Amount",
+      "Monto total": "Total amount",
+      "Gravado": "Taxable",
+      "Exento": "Exempt",
+      "ISR Ret.": "ISR Withheld",
+      "ISR retenido": "ISR withheld",
+      "Subsidio causado": "Employment subsidy",
+      "Percepciones totales": "Total earnings",
+      "📋 Copiar UUID": "📋 Copy UUID",
+      "Resumen fiscal": "Tax Summary",
+      "✓ Declarado": "✓ Filed",
+      "Marcar declarado": "Mark as filed",
+      "↑ Subir Acuse PDF SAT": "↑ Upload SAT PDF Receipt",
+      "↓ Excel .xlsx": "↓ Excel .xlsx",
+      "↓ Excel Anual .xlsx": "↓ Annual Excel .xlsx",
+      "↓ Descargar Excel .xlsx": "↓ Download Excel .xlsx",
+      "↓ Descargar CSV": "↓ Download CSV",
+      "Próximamente": "Coming soon",
+      "Rol de Contador": "Accountant Role",
+      "Ingresos (.CSV)": "Income (.CSV)",
+      "Gastos (.CSV)": "Expenses (.CSV)",
+      "Personal y Deudas (.CSV)": "Personal & Debts (.CSV)",
+      "Reporte Mensual Contable (.XLSX)": "Monthly Accounting Report (.XLSX)",
+      "Reporte Anual Negocio (.XLSX)": "Annual Business Report (.XLSX)",
+      "Comparativo mensual": "Monthly Comparison",
+      "Movimientos recientes": "Recent Activity",
+      "Ver todo →": "View all →",
+      "Ver nómina y prestaciones →": "View payroll & benefits →",
+      "Toca el año arriba para cambiar rápido": "Tap the year above to jump quickly",
+      "Selecciona el ejercicio fiscal": "Select tax year",
+      "Selecciona un año": "Select a year",
+      "Toca cualquier día para ver el detalle completo": "Tap any day to see full details",
+      "Sin eventos registrados en este día.": "No events recorded on this day.",
+      "Ingreso / REP": "Income / REP",
+      "Gasto": "Expense",
+      "Nómina XML": "Payroll XML",
+      "Deducción D01–D10": "Deduction D01–D10",
+      "Pago / No ded.": "Payment / Non-ded.",
+      "Lun": "Mon", "Mar": "Tue", "Mié": "Wed", "Jue": "Thu", "Vie": "Fri", "Sáb": "Sat", "Dom": "Sun",
+      "Configurar negocio": "Business Settings",
+      "Configurar prestaciones LFT": "LFT Labor Benefits Settings",
+      "Fecha de ingreso laboral": "Employment start date",
+      "Salario diario bruto ($)": "Gross daily wage ($)",
+      "Días de aguinaldo": "Christmas bonus days",
+      "% Prima vacacional (mín. 25% LFT)": "Vacation bonus % (min. 25% LFT)",
+      "Método ISR aguinaldo / prima": "Bonus ISR method",
+      "Art. 174 RLISR (Recomendado)": "Art. 174 RLISR (Recommended)",
+      "Art. 96 LISR (Tabla mensual)": "Art. 96 LISR (Monthly table)",
+      "Salario diario bruto": "Gross daily wage",
+      "Ver tabla LFT de vacaciones por antigüedad ▾": "View LFT vacation days by seniority ▾",
+      "Antigüedad": "Seniority",
+      "Días de vacaciones": "Vacation days",
+      "Prima mínima (25%)": "Min. bonus (25%)",
+      "Actual": "Current",
+      "Ingresos gravados (acumulables)": "Taxable income (accumulable)",
+      "(-) Deducciones generales (tope 15% / 5 UMAs)": "(-) General deductions (15% / 5 UMAs cap)",
+      "(-) AFORE / PPR (D06, tope independiente)": "(-) AFORE / PPR (D06, separate cap)",
+      "(-) Colegiaturas (D10, decreto aparte)": "(-) Tuition (D10, separate cap)",
+      "Base gravable anual": "Annual taxable base",
+      "ISR anual tarifa Art. 152": "Annual ISR (Art. 152 tariff)",
+      "(-) Subsidio al empleo causado": "(-) Employment subsidy",
+      "(-) ISR retenido en nómina": "(-) ISR withheld on payroll",
+      "Saldo a favor estimado (Abril)": "Estimated tax refund (April)",
+      "ISR neto a cargo": "Estimated net ISR owed",
+      "Saldo a favor estimado": "Estimated tax refund",
+      "ISR a cargo estimado": "Estimated ISR owed",
+      "Declaración anual · Abril": "Annual return · April",
+      "ISR retenido (Patrón)": "ISR withheld (Employer)",
+      "Tope general (15% / 5 UMAs)": "General cap (15% / 5 UMAs)",
+      "Resumen app (solo lectura)": "App summary (read-only)",
+      "Resumen fiscal anual · Asalariado (605)": "Annual Tax Summary · Salaried (605)",
+      "Aviso importante:": "Important notice:",
+      "Base gravable ISR": "ISR taxable base",
+      "ISR causado": "ISR calculated",
+      "(-) ISR retenido": "(-) ISR withheld",
+      "ISR neto a pagar": "Net ISR payable",
+      "IVA trasladado": "IVA collected",
+      "(-) IVA retenido": "(-) IVA withheld",
+      "(-) IVA acreditable (egresos CFDI)": "(-) Creditable IVA (CFDI expenses)",
+      "(-) IVA a favor de meses anteriores": "(-) Prior months IVA credit",
+      "IVA neto a pagar": "Net IVA payable",
+      "IVA a favor (arrastra al sig. mes)": "IVA credit (carries forward)",
+      "Total a apartar al SAT": "Total to set aside for SAT",
+      "Pendiente por pagar al SAT": "Pending SAT balance",
+      "Utilidad real después de impuestos": "Net profit after taxes",
+      "Desglose contable · Ingreso CFDI": "Accounting breakdown · Income CFDI",
+      "Desglose contable · Egreso CFDI": "Accounting breakdown · Expense CFDI",
+      "Desglose contable · Recibo de Nómina CFDI": "Accounting breakdown · Payroll CFDI",
+      "Desglose contable · Deducción Personal CFDI": "Accounting breakdown · Personal Deduction CFDI",
+      "Relación PPD + Complementos de Pago (REP 2.0)": "PPD + Payment Complements (REP 2.0) Relation",
+      "Factura original PPD": "Original PPD invoice",
+      "Aplica en este mes": "Applies to this month",
+      "Saldo pendiente por cobrar": "Outstanding receivable balance",
+      "Forma de pago": "Payment method",
+      "Estatus SAT": "SAT status",
+      "Retención ISR": "ISR Withholding",
+      "Retención IVA": "IVA Withholding",
+      "Neto cobrado": "Net collected",
+      "IVA acreditable": "Creditable IVA",
+      "IVA (no acreditable)": "IVA (non-creditable)",
+      "Sesión cerrada": "Signed out",
+      "✓ Prestaciones actualizadas": "✓ Benefits updated",
+      "✓ UUID copiado": "✓ UUID copied",
+      "Recibo eliminado": "Receipt deleted",
+      "Deducción eliminada": "Deduction deleted",
+      "Tu sesión expiró. Vuelve a enlazar con tu app.": "Your session expired. Please link again with your app.",
+      "☁ Datos sincronizados desde tu app FlujoMX": "☁ Data synced from your FlujoMX app",
+      "☁ Cambios guardados en tu cuenta": "☁ Changes saved to your account",
+      "No se pudo conectar con tu cuenta de la app": "Could not connect to your app account"
+    };
+
+    const WEB_EN_PHRASES = [
+      ["Libre real del negocio · ", "Business net free cash · "],
+      ["Ingresos del mes · ", "Monthly income · "],
+      ["Acumulado anual ", "Annual total "],
+      ["Ingresos acumulables (", "Taxable income ("],
+      ["ISR retenido (", "ISR withheld ("],
+      ["Deducciones válidas (", "Valid deductions ("],
+      ["Deducciones personales · ", "Personal deductions · "],
+      ["Recibos de nómina XML · ", "Payroll XML receipts · "],
+      ["Recibos de nómina en ", "Payroll receipts in "],
+      ["Prestaciones de Ley (LFT) · ", "Statutory Benefits (LFT) · "],
+      ["Declaración Anual Personal ", "Personal Annual Tax Return "],
+      ["↓ Descargar Excel ", "↓ Download Excel "],
+      ["↓ Descargar Anual ", "↓ Download Annual "],
+      ["Ver egresos CFDI (", "View CFDI expenses ("],
+      ["Toca un recibo para ver el desglose completo y copiar su UUID", "Tap a receipt to view full breakdown and copy its UUID"],
+      ["Toca una factura para ver su desglose y copiar el UUID", "Tap an invoice to view its breakdown and copy its UUID"],
+      ["Resumen mensual · Sube tus XML o .zip desde Nómina", "Monthly summary · Upload XML or .zip from Payroll"],
+      ["Asalariado · Régimen 605", "Salaried · Regime 605"],
+      ["Proyectado desde tu app", "Projected from your app"],
+      ["Sin recibos XML en ", "No XML receipts in "],
+      ["Sin deducciones personales que coincidan en ", "No matching personal deductions in "],
+      ["Sube tus XML o .zip desde la barra superior.", "Upload your XML or .zip files from the top bar."],
+      ["Vacaciones LFT:", "LFT Vacation:"],
+      ["Próximo aniversario (año ", "Next anniversary (year "],
+      ["Aguinaldo (", "Christmas bonus ("],
+      ["Prima vacacional (", "Vacation bonus ("],
+      ["días)", "days)"],
+      [" días", " days"],
+      ["Exento ", "Exempt "],
+      ["Exenta ", "Exempt "],
+      ["Gravado ", "Taxable "],
+      ["Gravada ", "Taxable "],
+      ["ISR est. ", "Est. ISR "],
+      ["Neto aprox. ", "Est. net "],
+      ["Tomados ", "Taken "],
+      ["Restan ", "Remaining "],
+      ["Ingreso: ", "Start date: "],
+      ["año(s)", "yr(s)"],
+      ["Configura tu fecha de ingreso y salario diario en Configuración", "Set your start date and daily wage in Settings"],
+      ["recibo(s) XML", "XML receipt(s)"],
+      ["factura(s) D01–D10", "D01–D10 invoice(s)"],
+      ["Nómina base ", "Base payroll "],
+      ["Extras ", "Extras "],
+      ["Exentos: ", "Exempt: "],
+      ["Subsidio: ", "Subsidy: "],
+      ["Todas (", "All ("],
+      ["Deducibles (", "Deductible ("],
+      ["No deducibles (", "Non-deductible ("],
+      ["Tarifa anual Art. 152 LISR", "Annual ISR Tariff (Art. 152 LISR)"],
+      ["Redondeo Art. 20 CFF", "Art. 20 CFF Rounding"],
+      ["Exento de ISR por percibir hasta 1 SMG ", "ISR-exempt (up to 1 min. wage) "],
+      ["Límite anual RESICO", "RESICO Annual Limit"],
+      ["Mes cerrado con Acuse Oficial SAT", "Month closed with Official SAT Receipt"],
+      ["Referencia XMLs", "XML Reference"],
+      ["Movimientos fiscales del negocio", "Business tax activity"],
+      ["Movimientos fiscales personales (605)", "Personal tax activity (605)"],
+      [" · Negocio", " · Business"],
+      ["Buscar concepto, emisor, clave D01–D10 o UUID...", "Search concept, issuer, D01–D10 code or UUID..."],
+      ["Buscar factura, cliente o UUID...", "Search invoice, client or UUID..."],
+      ["Buscar gasto, proveedor o UUID...", "Search expense, supplier or UUID..."],
+      ["Cambiar mes", "Change month"],
+      ["Cambiar ejercicio fiscal", "Change tax year"],
+      ["En ", "In "],
+      ["Perfil → Vincular FlujoMX Web", "Profile → Link FlujoMX Web"],
+      ["en tu celular y escanea el código QR para iniciar sesión.", "on your phone and scan the QR code to sign in."],
+      ["Abre ", "Open "],
+      ["FlujoMX es una herramienta independiente de finanzas personales y estimación fiscal con fines informativos.", "FlujoMX is an independent personal finance and tax estimation tool for informational purposes."],
+      ["NO representa a ninguna entidad gubernamental", "It does NOT represent any government agency"],
+      ["ni sustituye asesoría contable profesional. Verifica tus cifras en fuentes oficiales:", "nor does it replace professional accounting advice. Verify your figures on official sources:"]
+    ];
+
+    function translateEnText(raw) {
+      if (state.lang !== "en" || !raw) return raw;
+      const trimmed = raw.trim();
+      if (!trimmed) return raw;
+      if (WEB_EN_EXACT[trimmed]) return raw.replace(trimmed, WEB_EN_EXACT[trimmed]);
+      let out = raw;
+      for (const [es, en] of WEB_EN_PHRASES) {
+        if (out.includes(es)) out = out.split(es).join(en);
+      }
+      // Translate Spanish month names in headers like "Diciembre 2026"
+      MONTHS_ES.forEach((mEs, idx) => {
+        if (out.includes(mEs)) out = out.split(mEs).join(MONTHS_EN[idx]);
+      });
+      return out;
+    }
+
+    function applyDomI18n(root) {
+      if (!root || state.lang !== "en") return;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let n;
+      while ((n = walker.nextNode())) {
+        if (n.parentElement && ["SCRIPT", "STYLE"].includes(n.parentElement.tagName)) continue;
+        if (n.nodeValue && n.nodeValue.trim()) nodes.push(n);
+      }
+      nodes.forEach(tn => {
+        const next = translateEnText(tn.nodeValue);
+        if (next !== tn.nodeValue) tn.nodeValue = next;
+      });
+      root.querySelectorAll("[placeholder]").forEach(el => {
+        const p = el.getAttribute("placeholder");
+        const np = translateEnText(p);
+        if (np !== p) el.setAttribute("placeholder", np);
+      });
+      root.querySelectorAll("[title]").forEach(el => {
+        const t = el.getAttribute("title");
+        const nt = translateEnText(t);
+        if (nt !== t) el.setAttribute("title", nt);
+      });
+    }
+
+    function applyStaticI18n() {
+      document.documentElement.lang = state.lang;
+      const isEn = state.lang === "en";
+      const lb = document.getElementById("langToggleBtn");
+      if (lb) lb.textContent = isEn ? "🌐 ES" : "🌐 EN";
+      const cb = document.getElementById("coverLangBtn");
+      if (cb) cb.textContent = isEn ? "🌐 Español" : "🌐 English";
+      const tb = document.getElementById("themeToggleBtn");
+      if (tb) tb.textContent = state.dark ? tr("☀️ Modo claro", "☀️ Light mode") : tr("🌙 Modo oscuro", "🌙 Dark mode");
+      const targets = [document.getElementById("loginCover"), document.getElementById("sidebar"), document.querySelector(".topbar")].filter(Boolean);
+      targets.forEach(container => {
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) {
+          const p = n.parentElement;
+          if (!p || ["SCRIPT", "STYLE"].includes(p.tagName)) continue;
+          if (p.id === "langToggleBtn" || p.id === "coverLangBtn" || p.id === "themeToggleBtn" || p.id === "qrCodeLabel" || p.id === "userAva" || p.id === "wsAvatar" || p.id === "navPpdBadge") continue;
+          if (n._esOrig == null) n._esOrig = n.nodeValue;
+          n.nodeValue = isEn ? translateEnText(n._esOrig) : n._esOrig;
+        }
+      });
+    }
+
+    function setLang(next, persist = true) {
+      state.lang = next === "en" ? "en" : "es";
+      try { localStorage.setItem("flujomx_web_lang", state.lang); } catch {}
+      if (persist && state.vault) {
+        state.vault.lang = state.lang;
+        if (state.session && state.hydratedUid) schedulePush();
+      }
+      applyStaticI18n();
+      updateAccountUi();
+      render();
+      if (document.getElementById("fmxCalBg")?.classList.contains("open")) renderMonthCalendar();
+    }
+
+    function toggleLang() {
+      setLang(state.lang === "en" ? "es" : "en", true);
+      toast(state.lang === "en" ? "🌐 Language: English" : "🌐 Idioma: Español");
+    }
+
     function toast(msg) {
       const el = document.getElementById("toast");
-      el.textContent = msg;
+      el.textContent = state.lang === "en" ? translateEnText(msg) : msg;
       el.classList.add("show");
       clearTimeout(toast._t);
       toast._t = setTimeout(() => el.classList.remove("show"), 2800);
@@ -916,7 +1271,8 @@
     function toggleDark() {
       state.dark = !state.dark;
       document.body.classList.toggle("dark", state.dark);
-      document.getElementById("themeToggleBtn").textContent = state.dark ? "☀️ Modo claro" : "🌙 Modo oscuro";
+      document.getElementById("themeToggleBtn").textContent = state.dark ? tr("☀️ Modo claro", "☀️ Light mode") : tr("🌙 Modo oscuro", "🌙 Modo oscuro");
+      applyStaticI18n();
       try { localStorage.setItem("flujomx_web_dark", state.dark ? "1" : "0"); } catch {}
     }
 
@@ -996,10 +1352,11 @@
         : `${_calState.yearBase} – ${_calState.yearBase + 11}`;
       let body = "";
       if (_calState.view === "months") {
+        const mShort = state.lang === "en" ? MONTHS_SHORT_EN : MONTHS_SHORT;
         body = `
           <div class="fmx-cal-hint">Toca el año arriba para cambiar rápido</div>
           <div class="fmx-cal-grid">
-            ${MONTHS_SHORT.map((m, idx) => {
+            ${mShort.map((m, idx) => {
               const m1 = idx + 1;
               const isSel = _calState.year === selY && m1 === selM;
               const isNow = _calState.year === nowY && m1 === nowM;
@@ -1026,6 +1383,7 @@
           <button type="button" class="fmx-cal-close" onclick="closeMonthCalendar()">Cerrar</button>
         </div>
       `;
+      applyDomI18n(card);
     }
 
     function shiftMonth(delta) {
@@ -1253,6 +1611,10 @@
         const rows = await resp.json();
         if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
           state.vault = ensureVaultShape(rows[0].payload);
+          if ((state.vault.lang === "en" || state.vault.lang === "es") && !localStorage.getItem("flujomx_web_lang")) {
+            state.lang = state.vault.lang;
+            applyStaticI18n();
+          }
           state.hydratedUid = uid;
           state.syncStatus = "synced";
           if (!silent) toast("☁ Datos sincronizados desde tu app FlujoMX");
@@ -1333,14 +1695,14 @@
         lbl.textContent = state.vault.userName || email;
         ava.textContent = initials(state.vault.userName || email.split("@")[0]);
         dot.className = "dot-live " + (state.syncStatus === "synced" ? "ok" : (state.syncStatus === "error" ? "err" : ""));
-        txt.textContent = state.syncStatus === "syncing" ? "Sincronizando…" : (state.syncStatus === "synced" ? "Enlazado · Cuenta FlujoMX" : "Error de conexión");
-        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button class="btn btn-rose btn-sm" onclick="signOut()">Salir</button></div>`;
+        txt.textContent = state.syncStatus === "syncing" ? tr("Sincronizando…", "Syncing…") : (state.syncStatus === "synced" ? tr("Enlazado · Cuenta FlujoMX", "Linked · FlujoMX Account") : tr("Error de conexión", "Connection error"));
+        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button class="btn btn-rose btn-sm" onclick="signOut()">${tr("Salir", "Sign out")}</button></div>`;
       } else {
-        lbl.textContent = "Sin sesión";
+        lbl.textContent = tr("Sin sesión", "Signed out");
         ava.textContent = "FX";
         dot.className = "dot-live";
-        txt.textContent = "Sin enlazar";
-        acts.innerHTML = `<button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">Enlazar con tu app</button>`;
+        txt.textContent = tr("Sin enlazar", "Not linked");
+        acts.innerHTML = `<button class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">${tr("Enlazar con tu app", "Link with your app")}</button>`;
       }
     }
 
@@ -1885,7 +2247,7 @@
         p_incomes: "Ingresos", p_payroll: "Nómina y Prestaciones", p_expenses: "Gastos y Deducciones", p_fiscal: "Apartado SAT · Declaración Anual",
         personal: "Ingresos", calendar: "Calendario", reports: "Reportes y Contador"
       };
-      document.getElementById("pageTitle").textContent = titles[state.view] || "FlujoMX";
+      document.getElementById("pageTitle").textContent = translateEnText(titles[state.view] || "FlujoMX");
       const isPersYearView = (state.vault.workspace || "business") === "personal" && ["p_payroll", "p_expenses", "p_fiscal", "reports"].includes(state.view);
       document.getElementById("monthLabel").textContent = isPersYearView ? String(getPersonalTaxYear()) : fmtMonth(state.monthKey);
       document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
@@ -1909,6 +2271,8 @@
       else if (state.view === "p_fiscal") root.innerHTML = viewPersonalFiscal();
       else if (state.view === "calendar") root.innerHTML = viewCalendar();
       else if (state.view === "reports") root.innerHTML = viewReports();
+      applyDomI18n(root);
+      applyStaticI18n();
       _bizRawCache = null;
     }
 
@@ -2806,7 +3170,7 @@
     }
 
     // ======= MODALES =======
-    function openModal(html) { document.getElementById("modalBody").innerHTML = html; document.getElementById("modalBg").classList.add("open"); }
+    function openModal(html) { const mb = document.getElementById("modalBody"); mb.innerHTML = html; applyDomI18n(mb); document.getElementById("modalBg").classList.add("open"); }
     function closeModal() { document.getElementById("modalBg").classList.remove("open"); }
 
     function openIncomeModal(editId = "") {
@@ -5096,6 +5460,7 @@
           updateAccountUi();
         }
       }
+      applyStaticI18n();
       setAuthView();
       render();
     })();
