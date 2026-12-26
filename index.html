@@ -1363,10 +1363,19 @@
       return hist.find(a => _acuseMk(a) === mk) || null;
     }
 
+    // Redondeo oficial Art. 20 CFF: 0.01–0.50 baja al peso anterior; 0.51–0.99 sube al siguiente
+    function satRound(c) {
+      const n = Math.round(Number(c) || 0);
+      const sign = n < 0 ? -1 : 1;
+      const abs = Math.abs(n);
+      const pesos = Math.floor(abs / 100);
+      return sign * ((abs % 100) > 50 ? (pesos + 1) * 100 : pesos * 100);
+    }
+
     function computeIvaCarryBefore(targetMk) {
       const b = state.vault.business || {};
       const initMk = b.ivaCarryInitMonth || "";
-      const initCents = Number(b.ivaCarryInitCents) || 0;
+      const initCents = satRound(Number(b.ivaCarryInitCents) || 0);
       const monthSet = new Set();
       (b.incomeEntries || []).forEach(e => {
         if (!e) return;
@@ -1403,16 +1412,16 @@
         const ac = getMonthAcuse(m);
         if (ac) {
           if (ac.type === "favor") {
-            carry += Math.max(0, Math.round(Number(ac.amountCents) || 0));
+            carry += Math.max(0, satRound(Number(ac.amountCents) || 0));
           } else {
-            const ivaCargo = Math.max(0, Math.round(Number(ac.ivaCargoCents) || 0));
+            const ivaCargo = Math.max(0, satRound(Number(ac.ivaCargoCents) || 0));
             carry = ivaCargo > 0 ? Math.max(0, carry - ivaCargo) : 0;
           }
           return;
         }
         const s = _bizMonthRaw(m);
-        const netRaw = s.ivaTras - s.retIva - s.ivaAcred - carry;
-        carry = netRaw < 0 ? Math.abs(netRaw) : 0;
+        const netSat = satRound(s.ivaTras) - satRound(s.retIva) - satRound(s.ivaAcred) - carry;
+        carry = netSat < 0 ? Math.abs(netSat) : 0;
       });
       return carry;
     }
@@ -1555,14 +1564,6 @@
         isrCaus = r.isrCents; rateLabel = r.label;
       }
 
-      // Redondeo oficial Art. 20 CFF: 0.01–0.50 baja al peso anterior; 0.51–0.99 sube al siguiente
-      const satRound = (c) => {
-        const n = Math.round(Number(c) || 0);
-        const sign = n < 0 ? -1 : 1;
-        const abs = Math.abs(n);
-        const pesos = Math.floor(abs / 100);
-        return sign * ((abs % 100) > 50 ? (pesos + 1) * 100 : pesos * 100);
-      };
       const isrCausSat = satRound(isrCaus);
       const retIsrSat = satRound(retIsr);
       const isrPay = Math.max(0, isrCausSat - retIsrSat);
