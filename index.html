@@ -1398,11 +1398,16 @@
         if (am && am < targetMk) monthSet.add(am);
       });
       const months = Array.from(monthSet).filter(m => !initMk || m >= initMk).sort();
-      let carry = (initMk && initMk < targetMk) ? initCents : 0;
+      let carry = (initMk && initMk <= targetMk) ? initCents : 0;
       months.forEach(m => {
         const ac = getMonthAcuse(m);
         if (ac) {
-          carry = ac.type === "favor" ? (Number(ac.amountCents) || 0) : 0;
+          if (ac.type === "favor") {
+            carry += Math.max(0, Math.round(Number(ac.amountCents) || 0));
+          } else {
+            const ivaCargo = Math.max(0, Math.round(Number(ac.ivaCargoCents) || 0));
+            carry = ivaCargo > 0 ? Math.max(0, carry - ivaCargo) : 0;
+          }
           return;
         }
         const s = _bizMonthRaw(m);
@@ -1550,13 +1555,22 @@
         isrCaus = r.isrCents; rateLabel = r.label;
       }
 
-      const satRound = (c) => Math.round((Number(c) || 0) / 100) * 100;
-      const isrPay = Math.max(0, satRound(isrCaus - retIsr));
-      const isrFavor = Math.max(0, retIsr - isrCaus);
+      // Redondeo oficial Art. 20 CFF: 0.01–0.50 baja al peso anterior; 0.51–0.99 sube al siguiente
+      const satRound = (c) => {
+        const n = Math.round(Number(c) || 0);
+        const sign = n < 0 ? -1 : 1;
+        const abs = Math.abs(n);
+        const pesos = Math.floor(abs / 100);
+        return sign * ((abs % 100) > 50 ? (pesos + 1) * 100 : pesos * 100);
+      };
+      const isrCausSat = satRound(isrCaus);
+      const retIsrSat = satRound(retIsr);
+      const isrPay = Math.max(0, isrCausSat - retIsrSat);
+      const isrFavor = Math.max(0, retIsrSat - isrCausSat);
       const ivaAFavorPrev = computeIvaCarryBefore(mk);
-      const ivaNetRaw = ivaTras - retIva - ivaAcred - ivaAFavorPrev;
-      const ivaPay = Math.max(0, satRound(ivaNetRaw));
-      const ivaFavor = ivaNetRaw < 0 ? Math.abs(ivaNetRaw) : 0;
+      const ivaNetSat = satRound(ivaTras) - satRound(retIva) - satRound(ivaAcred) - satRound(ivaAFavorPrev);
+      const ivaPay = Math.max(0, ivaNetSat);
+      const ivaFavor = ivaNetSat < 0 ? Math.abs(ivaNetSat) : 0;
       const monthAcuse = getMonthAcuse(mk);
       const isDeclared = Boolean((b.declaredMonths && b.declaredMonths[mk]) || monthAcuse);
       const totalTax = isrPay + ivaPay;
