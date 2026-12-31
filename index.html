@@ -1600,6 +1600,7 @@
         const rows = await resp.json();
         if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
           state.vault = ensureVaultShape(rows[0].payload);
+          if (hasRealVaultData(state.vault)) state.cloudHadDataUid = uid;
           if ((state.vault.lang === "en" || state.vault.lang === "es") && !localStorage.getItem("flujomx_web_lang")) {
             state.lang = state.vault.lang;
             applyStaticI18n();
@@ -1608,10 +1609,12 @@
           state.syncStatus = "synced";
           if (!silent) toast("☁ Datos sincronizados desde tu app FlujoMX");
         } else {
+          // v2.38.1: No sobrescribir nube con demo si la bóveda no existe todavía
           state.vault = createDemoVault();
-          state.hydratedUid = uid;
+          state.vault._isDemoPlaceholder = true;
+          state.hydratedUid = "";
           state.syncStatus = "synced";
-          if (!silent) toast("Cuenta conectada (bóveda nueva)");
+          if (!silent) toast("Cuenta conectada (bóveda nueva · crea tu primer registro en la app)");
         }
         updateAccountUi();
         render();
@@ -1623,10 +1626,28 @@
         return false;
       }
     }
+    function hasRealVaultData(v) {
+      if (!v || typeof v !== "object" || v._isDemoPlaceholder) return false;
+      const p = v.period || {};
+      if (Array.isArray(p.obligations) && p.obligations.length > 0) return true;
+      if (Array.isArray(p.incomes) && p.incomes.some(i => (Number(i && i.amount) || 0) > 0)) return true;
+      if (Array.isArray(v.otherIncomeEntries) && v.otherIncomeEntries.length > 0) return true;
+      if (Array.isArray(v.personalPayrollXmls) && v.personalPayrollXmls.length > 0) return true;
+      if (Array.isArray(v.personalDedXmls) && v.personalDedXmls.length > 0) return true;
+      if (Array.isArray(v.savingsGoals) && v.savingsGoals.length > 0) return true;
+      if (Array.isArray(v.paymentHistory) && v.paymentHistory.length > 0) return true;
+      const b = v.business || {};
+      if (Array.isArray(b.incomeEntries) && b.incomeEntries.length > 0) return true;
+      if (Array.isArray(b.expenses) && b.expenses.length > 0) return true;
+      if (Array.isArray(b.acuseHistory) && b.acuseHistory.length > 0) return true;
+      if (b.declaredMonths && typeof b.declaredMonths === "object" && Object.keys(b.declaredMonths).length > 0) return true;
+      return false;
+    }
     let _pushTimer = null;
     function schedulePush() {
       if (!state.session || !state.session.user?.id) return;
       if (state.hydratedUid !== String(state.session.user.id)) return;
+      if (state.vault && state.vault._isDemoPlaceholder) return;
       clearTimeout(_pushTimer);
       _pushTimer = setTimeout(() => pushVault(true), 900);
     }
@@ -1634,6 +1655,11 @@
       if (!state.session || !state.session.user?.id) return false;
       const uid = String(state.session.user.id);
       if (state.hydratedUid !== uid) return false;
+      if (state.vault && state.vault._isDemoPlaceholder) return false;
+      if (state.cloudHadDataUid === uid && !hasRealVaultData(state.vault)) {
+        console.warn("[FlujoMX Web] Push bloqueado: intento de sobrescribir bóveda con datos usando estado vacío.");
+        return false;
+      }
       const token = await ensureToken();
       if (!token) return false;
       state.syncStatus = "syncing";
@@ -1651,6 +1677,7 @@
           })
         });
         if (!resp.ok) throw new Error();
+        if (hasRealVaultData(state.vault)) state.cloudHadDataUid = uid;
         state.syncStatus = "synced";
         updateAccountUi();
         if (!silent) toast("☁ Cambios guardados en tu cuenta");
