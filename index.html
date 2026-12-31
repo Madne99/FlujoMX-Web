@@ -1756,6 +1756,17 @@
       const isr = b.fixed + (m - b.low) * b.pct;
       return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Anexo 8 ${Number(yr)>=2026?2026:2025} (${(b.pct * 100).toFixed(2)}%)` };
     }
+    function calcAnexo8Cumulative(cumBaseCents, monthCount = 1, yr = 2026) {
+      const m = cumBaseCents / 100;
+      if (m <= 0) return { rate: 0, isrCents: 0, label: "Sin utilidad acumulada" };
+      const mc = Math.max(1, Math.min(12, Math.round(Number(monthCount) || 1)));
+      const tbl = Number(yr) >= 2026 ? ANEXO8_MONTHLY_2026 : ANEXO8_MONTHLY_2025;
+      const b = tbl.find(x => m >= (x.low * mc - 0.01) && m <= (x.high === Infinity ? Infinity : x.high * mc)) || tbl[tbl.length - 1];
+      const lowScaled = Math.round(b.low * mc * 100) / 100;
+      const fixedScaled = Math.round(b.fixed * mc * 100) / 100;
+      const isr = fixedScaled + Math.max(0, m - lowScaled) * b.pct;
+      return { rate: b.pct, isrCents: Math.round(isr * 100), label: `Art. 106 LISR Acum. (${(b.pct * 100).toFixed(2)}%)` };
+    }
 
     function shiftMonthKey(mk, delta) {
       const [y, m] = String(mk || CURRENT_MK).split("-").map(Number);
@@ -1958,11 +1969,35 @@
 
       const yr = Number(String(mk || state.monthKey).slice(0, 4)) || 2026;
       let isrBase = subRev, isrCaus = 0, rateLabel = "", expensesReduceIsr = false;
+      let cum612 = null;
       if (regime === "act_empresarial") {
         expensesReduceIsr = true;
-        isrBase = Math.max(0, subRev - dedSub);
-        const r = calcAnexo8(isrBase, yr);
-        isrCaus = r.isrCents; rateLabel = r.label;
+        const [yStr, mStr] = String(mk || state.monthKey).split("-");
+        const mNum = Math.max(1, Math.min(12, parseInt(mStr, 10) || 1));
+        let runSub = 0, runDed = 0, runRet = 0, priorProvPaid = 0;
+        let lastR = { isrCents: 0, rate: 0, label: "Sin utilidad acumulada" };
+        let lastBase = 0, lastCaus = 0, lastNet = 0;
+        for (let k = 1; k <= mNum; k++) {
+          const kMk = `${yStr}-${String(k).padStart(2, "0")}`;
+          const kRaw = k === mNum ? raw : _bizMonthRaw(kMk);
+          runSub += (kRaw.subRev || 0);
+          runDed += (kRaw.dedSub || 0);
+          runRet += (kRaw.retIsr || 0);
+          lastBase = Math.max(0, runSub - runDed);
+          lastR = calcAnexo8Cumulative(lastBase, k, yr);
+          lastCaus = satRound(lastR.isrCents);
+          lastNet = Math.max(0, lastCaus - priorProvPaid - satRound(runRet));
+          if (k < mNum) priorProvPaid += lastNet;
+        }
+        isrBase = lastBase;
+        isrCaus = lastCaus;
+        rateLabel = lastR.label;
+        cum612 = {
+          isrCausSat: lastCaus,
+          retIsrSat: satRound(runRet),
+          isrPay: lastNet,
+          isrFavor: Math.max(0, satRound(runRet) + priorProvPaid - lastCaus)
+        };
       } else if (regime === "arrendamiento") {
         const useBlind = (b.arrDeductionMode || "blind35") === "blind35";
         expensesReduceIsr = !useBlind;
@@ -1977,10 +2012,10 @@
         isrCaus = r.isrCents; rateLabel = r.label;
       }
 
-      const isrCausSat = satRound(isrCaus);
-      const retIsrSat = satRound(retIsr);
-      const isrPay = Math.max(0, isrCausSat - retIsrSat);
-      const isrFavor = Math.max(0, retIsrSat - isrCausSat);
+      const isrCausSat = cum612 ? cum612.isrCausSat : satRound(isrCaus);
+      const retIsrSat = cum612 ? cum612.retIsrSat : satRound(retIsr);
+      const isrPay = cum612 ? cum612.isrPay : Math.max(0, isrCausSat - retIsrSat);
+      const isrFavor = cum612 ? cum612.isrFavor : Math.max(0, retIsrSat - isrCausSat);
       const ivaAFavorPrev = computeIvaCarryBefore(mk);
       const ivaNetSat = satRound(ivaTras) - satRound(retIva) - satRound(ivaAcred) - satRound(ivaAFavorPrev);
       const ivaPay = Math.max(0, ivaNetSat);
@@ -4363,8 +4398,8 @@
 
     // ======= MODO PERSONAL · CONTABILIDAD ASALARIADO (605) =======
     const UMA_2026_CENTS = 11731;
-    const UMA_DAILY_BY_YEAR = { 2023: 10374, 2024: 10857, 2025: 11314, 2026: 11731 };
-    const SMG_DAILY_BY_YEAR = { 2023: 20744, 2024: 24893, 2025: 27880, 2026: 31504 };
+    const UMA_DAILY_BY_YEAR = { 2023: 10374, 2024: 10857, 2025: 11314, 2026: 11731, 2027: 11731 };
+    const SMG_DAILY_BY_YEAR = { 2023: 20744, 2024: 24893, 2025: 27880, 2026: 31504, 2027: 34812 };
     const D01_LENTES_CAP_CENTS = 250000;
     const D10_EDU_CAPS_CENTS = { Preescolar: 1420000, Primaria: 1290000, Secundaria: 1990000, Profesional: 1710000, Bachillerato: 2450000 };
     const D_USE_LABELS = {
@@ -4554,7 +4589,9 @@
       const factor = d / 30.4;
       const monthlyEq = Math.round(g / factor);
       const isrBruto = Math.round(calcAnexo8(monthlyEq, yr).isrCents * factor);
-      const subMax = monthlyEq <= 1149266 ? Math.round(53565 * factor) : 0;
+      const subCap = Number(yr) >= 2027 ? 1269939 : 1149266;
+      const subMonthly = Number(yr) >= 2027 ? 63550 : 53565;
+      const subMax = monthlyEq <= subCap ? Math.round(subMonthly * factor) : 0;
       const subsidioCausadoCents = Math.min(isrBruto, subMax);
       const isrRetCents = Math.max(0, isrBruto - subsidioCausadoCents);
       const imssCents = computeImssWorkerQuotaWeb(g, d, yr);
@@ -4567,8 +4604,8 @@
       const smgDaily = SMG_DAILY_BY_YEAR[yr] || SMG_DAILY_BY_YEAR[2026];
       const smgPeriodGross = Math.round(smgDaily * days);
       const factor = days / 30.4;
-      const SUBSIDIO_CAP_MONTHLY = 1149266;
-      const SUBSIDIO_MAX_MONTHLY = 53565;
+      const SUBSIDIO_CAP_MONTHLY = Number(yr) >= 2027 ? 1269939 : 1149266;
+      const SUBSIDIO_MAX_MONTHLY = Number(yr) >= 2027 ? 63550 : 53565;
       const capPeriodGross = Math.floor(SUBSIDIO_CAP_MONTHLY * factor);
       const evalGross = (grossCents) => {
         if ((grossCents / days) <= smgDaily) return { grossCents, net: grossCents, isrRetCents: 0, imssCents: 0, subsidioCausadoCents: 0 };
