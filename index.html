@@ -484,7 +484,11 @@
       .card { padding: 16px; min-width: 0; }
       .top-left { flex-wrap: wrap; gap: 8px; }
       .status-pill { max-width: 100%; white-space: normal; }
-      .search { min-width: 0; width: 100%; }
+      .toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+      .toolbar > div { width: 100%; flex: none !important; }
+      .search { min-width: 0; width: 100%; flex: 1 1 100%; }
+      .chips { width: 100%; align-items: center; }
+      td:nth-child(2) { min-width: 170px; }
       .grid-2 { grid-template-columns: minmax(0, 1fr); }
       .hero-amount { font-size: 32px; }
       .cal-cell { min-height: 60px; padding: 6px; }
