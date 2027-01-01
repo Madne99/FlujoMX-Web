@@ -1713,7 +1713,7 @@
         ava.textContent = initials(state.vault.userName || email.split("@")[0]);
         dot.className = "dot-live " + (state.syncStatus === "synced" ? "ok" : (state.syncStatus === "error" ? "err" : ""));
         txt.textContent = state.syncStatus === "syncing" ? tr("Sincronizando…", "Syncing…") : (state.syncStatus === "synced" ? tr("Enlazado · Cuenta FlujoMX", "Linked · FlujoMX Account") : tr("Error de conexión", "Connection error"));
-        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button type="button" class="btn btn-rose btn-sm" onclick="closeModal();signOut()">${tr("Salir", "Sign out")}</button></div>`;
+        acts.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button type="button" class="btn btn-rose btn-sm" onclick="closeModal();signOut()">${tr("Salir", "Sign out")}</button></div><button type="button" id="btnWebBackupJson" class="btn btn-soft btn-sm" style="width:100%;margin-top:6px;" onclick="openBackupModal()">📦 ${tr("Respaldo JSON (Importar / Exportar)", "JSON Backup (Import / Export)")}</button>`;
       } else {
         lbl.textContent = tr("Sin sesión", "Signed out");
         ava.textContent = "FX";
@@ -1721,6 +1721,98 @@
         txt.textContent = tr("Sin enlazar", "Not linked");
         acts.innerHTML = `<button type="button" class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">${tr("Enlazar con tu app", "Link with your app")}</button>`;
       }
+    }
+
+    function exportWebBackupJson() {
+      const payload = JSON.stringify({
+        app: "FlujoMX",
+        schemaVersion: state.vault?.schemaVersion || 19,
+        exportedAt: new Date().toISOString(),
+        ...state.vault
+      }, null, 2);
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `FlujoMX_Respaldo_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast("⬇ Respaldo JSON descargado");
+    }
+
+    function handleWebBackupFile(ev) {
+      const f = ev.target && ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const ta = document.getElementById("web_imp_json");
+        if (ta) ta.value = String(r.result || "");
+      };
+      r.readAsText(f);
+    }
+
+    async function applyWebBackupJson() {
+      const errEl = document.getElementById("web_imp_err");
+      const btn = document.getElementById("web_imp_btn");
+      try {
+        if (!state.session || !state.session.user?.id) {
+          throw new Error("Primero enlaza tu cuenta de la app.");
+        }
+        const raw = (document.getElementById("web_imp_json")?.value || "").trim();
+        const data = JSON.parse(raw);
+        if (!data || !data.period || !Array.isArray(data.period.incomes)) {
+          throw new Error("El archivo no es un respaldo válido de FlujoMX.");
+        }
+        if (btn) { btn.disabled = true; btn.textContent = "Guardando en la nube…"; }
+        const uid = String(state.session.user.id);
+        const merged = { ...state.vault, ...data };
+        delete merged._isDemoPlaceholder;
+        delete merged.app;
+        delete merged.exportedAt;
+        state.vault = ensureVaultShape(merged);
+        state.hydratedUid = uid;
+        if (hasRealVaultData(state.vault)) state.cloudHadDataUid = uid;
+        const ok = await pushVault(true);
+        if (!ok) throw new Error("No se pudo guardar en la nube. Revisa tu conexión.");
+        closeModal();
+        updateAccountUi();
+        render();
+        toast("☁ Respaldo importado y guardado en tu nube · ya puedes abrir tu app");
+      } catch (e) {
+        if (errEl) {
+          errEl.textContent = e && e.message ? e.message : "JSON inválido";
+          errEl.style.display = "block";
+        }
+        if (btn) { btn.disabled = false; btn.textContent = "⬆ Restaurar y guardar en mi nube"; }
+      }
+    }
+
+    function openBackupModal() {
+      openModal(`
+        <h3 style="margin:0 0 12px 0;">${tr("Respaldo JSON · Exportar o Importar", "JSON Backup · Export or Import")}</h3>
+        <div style="display:grid;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:14px;background:#F8FAFC;border:1px solid #E2E8F0;">
+            <div>
+              <div style="font-weight:800;font-size:13px;color:#0F172A;">${tr("Descargar copia de seguridad", "Download backup copy")}</div>
+              <div style="font-size:11px;color:#64748B;">${tr("Guarda un archivo .json con tus datos actuales.", "Save a .json file with your current data.")}</div>
+            </div>
+            <button type="button" class="btn btn-dark btn-sm" onclick="exportWebBackupJson()">⬇ ${tr("Exportar", "Export")}</button>
+          </div>
+          <div style="display:grid;gap:8px;padding:12px;border-radius:14px;background:#F8FAFC;border:1px solid #E2E8F0;">
+            <div style="font-weight:800;font-size:13px;color:#0F172A;">${tr("Restaurar respaldo JSON a tu nube", "Restore JSON backup to your cloud")}</div>
+            <div style="font-size:11px;color:#64748B;">${tr("Elige tu archivo .json o pega el texto abajo. Se guardará directo en Supabase y bajará automático a tu app móvil.", "Choose your .json file or paste it below. It saves straight to Supabase and syncs to your mobile app.")}</div>
+            <input id="web_imp_file" type="file" accept=".json,application/json" onchange="handleWebBackupFile(event)" style="font-size:12px;" />
+            <textarea id="web_imp_json" rows="5" placeholder='{"app":"FlujoMX", ...}' style="width:100%;padding:10px;border-radius:10px;border:1px solid #CBD5E1;font-family:monospace;font-size:11px;"></textarea>
+            <div id="web_imp_err" style="display:none;color:#E11D48;font-size:12px;font-weight:700;"></div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-soft" onclick="closeModal()">${tr("Cancelar", "Cancel")}</button>
+              <button id="web_imp_btn" type="button" class="btn btn-primary" style="flex:1;" onclick="applyWebBackupJson()">⬆ ${tr("Restaurar y guardar en mi nube", "Restore & save to cloud")}</button>
+            </div>
+          </div>
+        </div>
+      `);
     }
 
     function renderWebAccountPrefsHtml() {
@@ -1745,7 +1837,7 @@
             </div>
             <div id="accountActions">
               ${hasSess
-                ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button type="button" class="btn btn-rose btn-sm" onclick="closeModal();signOut()">${tr("Salir", "Sign out")}</button></div>`
+                ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button type="button" class="btn btn-soft btn-sm" onclick="pullVault(false)">↻ Sync</button><button type="button" class="btn btn-rose btn-sm" onclick="closeModal();signOut()">${tr("Salir", "Sign out")}</button></div><button type="button" id="btnWebBackupJson" class="btn btn-soft btn-sm" style="width:100%;margin-top:6px;" onclick="openBackupModal()">📦 ${tr("Respaldo JSON (Importar / Exportar)", "JSON Backup (Import / Export)")}</button>`
                 : `<button type="button" class="btn btn-dark btn-sm" style="width:100%;" onclick="openAuthModal()">${tr("Enlazar con tu app", "Link with your app")}</button>`}
             </div>
           </div>
