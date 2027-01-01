@@ -1760,7 +1760,19 @@
         if (!state.session || !state.session.user?.id) {
           throw new Error("Primero enlaza tu cuenta de la app.");
         }
-        const raw = (document.getElementById("web_imp_json")?.value || "").trim();
+        let raw = (document.getElementById("web_imp_json")?.value || "").trim();
+        if (!raw) {
+          const inp = document.getElementById("web_imp_file");
+          const f = inp && inp.files && inp.files[0];
+          if (f && typeof f.text === "function") {
+            raw = (await f.text()).trim();
+            const ta = document.getElementById("web_imp_json");
+            if (ta && raw) ta.value = raw;
+          }
+        }
+        if (!raw) {
+          throw new Error("El archivo estaba vacío o no se cargó. Selecciona el .json o pega el contenido.");
+        }
         const data = JSON.parse(raw);
         if (!data || !data.period || !Array.isArray(data.period.incomes)) {
           throw new Error("El archivo no es un respaldo válido de FlujoMX.");
